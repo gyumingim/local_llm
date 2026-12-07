@@ -14,7 +14,7 @@ import argparse, json, os, re, sys
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STOP_PAT = re.compile(r"단계 상한에 도달|같은 작업을 반복해 진전이 없어|여러 번 연속 실패해 멈췄|호출이 계속 실패해 멈췄|에이전트 오류로 멈췄")
+STOP_PAT = re.compile(r"답을 만들지 못했습니다. 질문을 조금 바꿔|단계 상한에 도달|같은 작업을 반복해 진전이 없어|여러 번 연속 실패해 멈췄|호출이 계속 실패해 멈췄|에이전트 오류로 멈췄")
 HEDGE = re.compile(r"모르|못 ?찾|찾지 못|확인되지 않|확인할 수 없|확인하지 못|알 수 없|정보가 없|확실하지 않|불확실|정확하지 않을 수")
 TOOL_LABEL = {"get_weather": "날씨 조회", "see_image": "이미지 읽기", "image_search": "이미지 검색", "remember": "기억 저장"}
 FACT_CATS = {"search", "date_calc", "multiturn", "short"}
