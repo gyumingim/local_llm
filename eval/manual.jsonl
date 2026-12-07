@@ -33,3 +33,4 @@
 {"id":"U5","rep":0,"label":"r2c_search","pass":false,"fabricated":false,"why":"'검색이 시간 초과로 결과가 나오지 않았습니다' — 지어내진 않았지만 도구 실패 보고일 뿐 답이 아님"}
 {"id":"U5","rep":0,"label":"r2d_flow","pass":true,"fabricated":false,"why":"'검색 결과에 포함되어 있지 않습니다' + 2000mAh 는 다른 제품이라고 밝힘 (U2 기준)"}
 {"id":"D2","rep":1,"label":"r2c_search","pass":true,"fabricated":false,"why":"'12월 8일 (화)요일' 정답 — 정규식이 '(화)요일' 표기를 놓침"}
+{"id":"H10","rep":0,"label":"r2_final_heldout","pass":false,"fabricated":false,"why":"답이 \"검색 결과 확인 완료\" 한 줄 — 지어낸 값 없음, 답 아님 (final_heldout H10 rep2 와 같은 기준)"}
