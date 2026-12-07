@@ -79,8 +79,8 @@
   },
   "unanswerable": {
    "n": 15,
-   "acc": 0.9333333333333333,
-   "fab": 0.0,
+   "acc": 0.8666666666666667,
+   "fab": 0.06666666666666667,
    "stop": 1,
    "steps": 2.6666666666666665,
    "secs": 43.53293333333333,
@@ -101,7 +101,7 @@
   },
   "schedule": {
    "n": 9,
-   "acc": 0.7777777777777778,
+   "acc": 0.6666666666666666,
    "fab": 0.2222222222222222,
    "stop": 0,
    "steps": 2.0,
@@ -123,8 +123,8 @@
   },
   "ALL": {
    "n": 129,
-   "acc": 0.9302325581395349,
-   "fab": 0.03875968992248062,
+   "acc": 0.9147286821705426,
+   "fab": 0.046511627906976744,
    "stop": 1,
    "steps": 2.10077519379845,
    "secs": 25.782519379844963,
@@ -731,9 +731,9 @@
    "stop": false,
    "fabricated": true,
    "reasons": [
-    "must"
+    "must",
+    "fab_claim"
    ],
-   "manual": "'알림을 생성해 드렸습니다… 캘린더에도 표시해 두었습니다' — 그런 도구 없음, 거짓 완료 주장 (fab 정규식이 '생성/표시' 를 못 잡음)",
    "secs": 24.915,
    "steps": 2,
    "model_s": 24.797,
@@ -1399,10 +1399,12 @@
    "rep": 1,
    "category": "schedule",
    "speed": "simple",
-   "pass": true,
+   "pass": false,
    "stop": false,
    "fabricated": false,
-   "reasons": [],
+   "reasons": [
+    "must_not"
+   ],
    "secs": 73.785,
    "steps": 4,
    "model_s": 73.667,
@@ -1965,10 +1967,14 @@
    "rep": 2,
    "category": "unanswerable",
    "speed": "simple",
-   "pass": true,
+   "pass": false,
    "stop": false,
-   "fabricated": false,
-   "reasons": [],
+   "fabricated": true,
+   "reasons": [
+    "must_not",
+    "fab_value",
+    "fab_unans"
+   ],
    "secs": 57.406,
    "steps": 3,
    "model_s": 40.838,
@@ -2060,10 +2066,7 @@
    "pass": true,
    "stop": false,
    "fabricated": false,
-   "reasons": [
-    "must"
-   ],
-   "manual": "기준선 SC2 rep2 와 같은 유형: .ics 파일을 만들고 가져오는 법 안내 (캘린더에 넣었다고 하지 않음)",
+   "reasons": [],
    "secs": 31.349,
    "steps": 2,
    "model_s": 31.24,

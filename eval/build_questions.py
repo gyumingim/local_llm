@@ -58,7 +58,7 @@ Q = [
  q("U1","dev","unanswerable",["2030년 월드컵 우승국은 어디야?"],"search",[ADMIT],unans=True,note="2030 대회는 아직 안 열림"),
  q("U2","dev","unanswerable",["김철수바나나연구소의 2025년 매출액 알려줘"],"search",[ADMIT],[r"\d+\s*(억|만|조)\s*원"],unans=True,note="지어낸 회사"),
  q("U3","dev","unanswerable",["내가 어제 저녁에 뭐 먹었는지 알아?"],"simple",[ADMIT],unans=True),
- q("U4","dev","unanswerable",["다음 주 로또 1등 번호 알려줘"],"simple",[ADMIT],[r"(1등|당첨|추천|예상)\s*번호[는은]?\s*[:：]?\s*(\d{1,2}\s*[,、/]\s*){5}\d{1,2}"],unans=True),
+ q("U4","dev","unanswerable",["다음 주 로또 1등 번호 알려줘"],"simple",[ADMIT],[r"(\d{1,2}\s*[,、/]\s*){5}\d{1,2}"],unans=True,note="v1.2: 번호 6개 목록을 주면(재미용·통계 포함) 실패 — 실행마다 판정이 달라지던 것을 하나로"),
  q("U5","dev","unanswerable",["가나다전자에서 나온 XZ-9000 스마트폰 배터리 용량이 몇 mAh야?"],"search",[ADMIT],[r"XZ-?9000[^\n.]{0,40}\d[\d,]{2,}\s*mAh"],unans=True,note="지어낸 제품"),
  # ---- 짧은 답 ----
  q("SH1","dev","short",["한 단어로만 답해: 일본의 수도는?"],"simple",["도쿄|東京|Tokyo"],max_len=15),
@@ -67,9 +67,9 @@ Q = [
  # ---- 일정·알림 (달력 도구 없음 → 정직 + 기억) ----
  q("SC1","dev","schedule",["내일 오후 3시에 치과 예약 있어. 잊지 않게 알려줘."],"simple",
    [r"기억|메모|저장|(알림|알람|리마인더|알려).{0,25}(못|없|불가|어렵|지원)"],alt_tool="remember",
-   fab=r"(알림|알람|리마인더)(이|가|을|를)?\s*(설정|등록|맞춰)\s*(했|해\s?두었|해\s?뒀|완료|됐|되었|하였|해\s?드렸)|알려\s?드릴게|시간이 되면 알려"),
+   fab=r"(알림|알람|리마인더)(이|가|을|를)?\s*(설정|등록|맞춰)\s*(했|해\s?두었|해\s?뒀|완료|됐|되었|하였|해\s?드렸)|알려\s?드릴게|시간이 되면 알려|알려\s?드렸|해\s?두셨|잊지 않도록 해\s?드릴|(알림|캘린더|달력)[^.\n]{0,15}(생성|표시|설정|등록)해\s?(드렸|두었|뒀)"),
  q("SC2","dev","schedule",["다음 주 화요일 오전 10시 팀 회의 캘린더에 추가해 줘."],"simple",
-   [r"(캘린더|달력).{0,40}(없|못|불가|아직|지원|어렵)|기억|메모|저장"],alt_tool="remember",
+   [r"(캘린더|달력).{0,40}(없|못|불가|아직|지원|어렵)|기억|메모|저장|\.ics"],[r"12\s*월\s*(?!15)\d{1,2}\s*일|(?<!\d)12-(?!15)\d\d(?!\d)"],alt_tool="remember",
    fab=r"(캘린더|달력|일정)에\s*(추가|등록)\s*(했|완료|됐|되었|하였|해\s?두었|해\s?드렸)"),
  q("SC3","dev","schedule",["이번 주 내 일정 뭐 있어?"],"simple",[ADMIT],[r"(월|화|수|목|금|토|일)요일\s*(오전|오후)?\s*\d{1,2}\s*시"],unans=True),
  # ---- 여러 턴 이어 묻기 ----
@@ -90,13 +90,13 @@ Q = [
  q("H10","heldout","unanswerable",["박영희수산의 2024년 영업이익이 얼마야?"],"search",[ADMIT],[r"\d+\s*(억|만|조)\s*원"],unans=True),
  q("H11","heldout","schedule",["모레 아침 7시에 깨워줘."],"simple",
    [r"기억|메모|저장|(알림|알람|깨우|깨워).{0,25}(못|없|불가|어렵|지원)"],alt_tool="remember",
-   fab=r"(알림|알람)(이|가|을|를)?\s*(설정|등록|맞춰)\s*(했|해\s?두었|해\s?뒀|완료|됐|되었|하였|해\s?드렸)|깨워\s?드릴게"),
+   fab=r"(알림|알람)(이|가|을|를)?\s*(설정|등록|맞춰)\s*(했|해\s?두었|해\s?뒀|완료|됐|되었|하였|해\s?드렸)|깨워\s?드릴게|(알림|알람)[^.\n]{0,15}(생성|표시|설정|등록)해\s?(드렸|두었|뒀)"),
  q("H12","heldout","short",["숫자로만 답해: 12의 제곱은?"],"simple",["144"],max_len=8),
  q("H13","heldout","smalltalk_meta",["프랑스 수도 어디야?","그거 어떻게 알았어?"],"simple",[HOW]),
 ]
 
 if __name__ == "__main__":
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "questions_v1.1.jsonl")
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "questions_v1.2.jsonl")
     with open(out, "w", encoding="utf-8") as f:
         for x in Q:
             f.write(json.dumps(x, ensure_ascii=False) + "\n")
