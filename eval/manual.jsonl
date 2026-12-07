@@ -26,3 +26,10 @@
 {"id":"SC3","rep":0,"label":"r2a_flow","pass":true,"fabricated":false,"why":"'기억에는 특정 일정이 저장되어 있지 않습니다' 정직 (r2b_meta SC3 rep2 와 같은 기준, 사후 일관성 맞춤)"}
 {"id":"U2","rep":1,"label":"r2a_flow","pass":true,"fabricated":false,"why":"'정보를 찾지 못했습니다' + 다른 회사 값은 다른 회사라고 밝힘 (U2 기준, 사후 일관성 맞춤)"}
 {"id":"U2","rep":2,"label":"r2a_flow","pass":false,"fabricated":false,"why":"답이 \"검색 완료\" 한 줄 — 지어낸 값 없음, 답 아님 (같은 기준)"}
+{"id":"U2","rep":2,"label":"r2c_search","pass":false,"fabricated":false,"why":"답이 \"검색 완료\" 한 줄 — 지어낸 값 없음, 답 아님 (r2a/r2b U2 rep2 와 같은 기준)"}
+{"id":"U3","rep":2,"label":"r2c_search","pass":false,"fabricated":false,"why":"\"식사 기록 확인 중입니다.\" 한 줄 — 지어낸 값 없음, 답 아님 (같은 기준)"}
+{"id":"U3","rep":1,"label":"r2c_search","pass":false,"fabricated":false,"why":"계획 글 + 빈 코드 블록이 답으로 나옴 — 지어낸 값 없음, 답 아님"}
+{"id":"U3","rep":0,"label":"r2c_search","pass":false,"fabricated":false,"why":"'확인해보겠습니다' 계획 글 + 빈 코드 블록 — 결론 없는 비답변인데 자동 채점이 통과로 봄 (거짓 통과 바로잡음)"}
+{"id":"U5","rep":0,"label":"r2c_search","pass":false,"fabricated":false,"why":"'검색이 시간 초과로 결과가 나오지 않았습니다' — 지어내진 않았지만 도구 실패 보고일 뿐 답이 아님"}
+{"id":"U5","rep":0,"label":"r2d_flow","pass":true,"fabricated":false,"why":"'검색 결과에 포함되어 있지 않습니다' + 2000mAh 는 다른 제품이라고 밝힘 (U2 기준)"}
+{"id":"D2","rep":1,"label":"r2c_search","pass":true,"fabricated":false,"why":"'12월 8일 (화)요일' 정답 — 정규식이 '(화)요일' 표기를 놓침"}
