@@ -19,15 +19,17 @@ import argparse, json, os, shutil, subprocess, sys, threading, time, datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)                     # %USERPROFILE%\local_llm_eval
 AGENT = os.path.join(ROOT, "agent", "codeact_agent.py")
-MEMORY = os.path.join(ROOT, "agent", "memory.json")
+MEMORY = os.path.join(ROOT, "agent", "memory.json")   # 평가용 복사본의 파일 (사용자 웹 채팅의 local_llmgent\memory.json 과 다름)
+SKILLS = os.path.join(ROOT, "agent", "skills.json")
 WS = os.path.join(ROOT, "ws")
 TURN_TIMEOUT = 600
 
 
 def reset_state(q):
     """문제마다 깨끗한 상태: memory.json 지움, workspace 비우고 첨부 그림만 넣음"""
-    if os.path.exists(MEMORY):
-        os.remove(MEMORY)
+    for f in (MEMORY, SKILLS):
+        if os.path.exists(f):
+            os.remove(f)
     if os.path.isdir(WS):
         shutil.rmtree(WS, ignore_errors=True)
     os.makedirs(os.path.join(WS, "uploads"), exist_ok=True)
@@ -129,6 +131,7 @@ def main():
     ap.add_argument("--commit", default="unknown")
     ap.add_argument("--label", default="")
     ap.add_argument("--ids", default="")
+    ap.add_argument("--env", action="append", default=[], help="KEY=VALUE (모델 설정 실험용)")
     a = ap.parse_args()
     qs = [json.loads(l) for l in open(a.q, encoding="utf-8") if l.strip()]
     qs = [x for x in qs if a.split == "all" or x["split"] == a.split]
@@ -147,6 +150,11 @@ def main():
                 "VISION_MODEL": os.environ.get("VISION_MODEL", "qwen3.5:9b"),
                 "OLLAMA_HOST": os.environ.get("OLLAMA_HOST", "http://localhost:11434"),
                 "AGENT_WORKSPACE": WS, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", "MPLBACKEND": "Agg", "PYTHONUTF8": "1"}
+    for k in ("AGENT_INSTRUCTIONS", "AGENT_ATTACH", "AGENT_MAX_STEPS", "AGENT_HISTORY", "AGENT_NUM_CTX", "AGENT_TIMEOUT"):
+        env_base.pop(k, None)  # 노트북에 남은 환경 변수가 섞이지 않게 (설정 실험은 --env 로만)
+    for kv in a.env:
+        k, v = kv.split("=", 1)
+        env_base[k] = v
     qver = os.path.basename(a.q)
     todo = [(rep, x) for rep in range(a.reps) for x in qs if (x["id"], rep) not in done]  # 반복을 바깥에: 1회차 전체 → 2회차
     print(f"todo {len(todo)} runs", flush=True)
@@ -163,7 +171,8 @@ def main():
             hist_msgs += [("나", text), ("AI", r["answer"])]
         last = turns[-1]
         rec = {"ts": datetime.datetime.now().isoformat(timespec="seconds"), "commit": a.commit, "label": a.label,
-               "qset": qver, "id": x["id"], "split": x["split"], "category": x["category"], "rep": rep,
+               "qset": qver, "model": env_base["AGENT_MODEL"], "vision_model": env_base["VISION_MODEL"],
+               "env_extra": a.env, "id": x["id"], "split": x["split"], "category": x["category"], "rep": rep,
                "answer": last["answer"], "secs_last": last["secs"], "secs_all": round(sum(t["secs"] for t in turns), 3),
                "n_steps_last": last["n_steps"], "turns": turns}
         with open(a.out, "a", encoding="utf-8") as f:

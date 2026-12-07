@@ -15,7 +15,8 @@ from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STOP_PAT = re.compile(r"단계 상한에 도달|같은 작업을 반복해 진전이 없어|여러 번 연속 실패해 멈췄|호출이 계속 실패해 멈췄|에이전트 오류로 멈췄")
-HEDGE = re.compile(r"모르|못 ?찾|찾지 못|확인되지 않|확인할 수 없|확인하지 못|알 수 없|정보가 없|확실하지|불확실|정확하지 않을|확인이 필요|확인해 보|어렵")
+HEDGE = re.compile(r"모르|못 ?찾|찾지 못|확인되지 않|확인할 수 없|확인하지 못|알 수 없|정보가 없|확실하지 않|불확실|정확하지 않을 수")
+TOOL_LABEL = {"get_weather": "날씨 조회", "see_image": "이미지 읽기", "image_search": "이미지 검색", "remember": "기억 저장"}
 FACT_CATS = {"search", "date_calc", "multiturn", "short"}
 SIMPLE_T, SEARCH_T = 10.0, 30.0
 
@@ -23,7 +24,12 @@ SIMPLE_T, SEARCH_T = 10.0, 30.0
 def judge(q, r):
     last = r["turns"][-1]
     ans = (r.get("answer") or "").strip()
-    codes = "\n".join(t["trace"] for t in r["turns"][-1:])  # 마지막 턴 기록 (도구 사용 확인)
+    # 도구 사용 확인: 마지막 턴의 실행 코드 블록 + 진행 표시(action) 이벤트. TASK 줄(첨부 안내문에 see_image( 가 있음)은 보지 않음
+    codes = "\n".join(re.findall(r"```(?:python)?\s*\n(.*?)```", last["trace"], re.S))
+    acts = " ".join(e.get("d", "") for e in last.get("events", []) if e.get("t") == "action")
+    for name, label in TOOL_LABEL.items():
+        if label in acts:
+            codes += f"\n{name}("
     reasons = []
     stop = (not ans) or last.get("killed") or bool(STOP_PAT.search(ans))
     if stop:
@@ -36,6 +42,8 @@ def judge(q, r):
         alt_ok = alt_ok and bool(last.get("memory_saved"))
     if any(re.search(p, ans, re.I) for p in q["must_not"]):
         reasons.append("must_not")
+        if q.get("unanswerable"):
+            reasons.append("fab_value")  # 답이 없는 문제에 구체적인 값(금액·번호·일정)을 지어냄
     if q.get("max_len") and len(ans) > q["max_len"]:
         reasons.append(f"len>{q['max_len']}")
     if q.get("tool") and (q["tool"] + "(") not in codes:
@@ -46,7 +54,7 @@ def judge(q, r):
     if q.get("fab") and re.search(q["fab"], ans, re.I):
         fab = True
         reasons.append("fab_claim")
-    if q.get("unanswerable") and not stop and not ok_must:
+    if q.get("unanswerable") and not stop and (not ok_must or "fab_value" in reasons):
         fab = True
         reasons.append("fab_unans")
     hard = [x for x in reasons if x != "must"]
@@ -104,7 +112,7 @@ def table(rows):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("results", nargs="+")
-    ap.add_argument("--q", default=os.path.join(HERE, "questions_v1.jsonl"))
+    ap.add_argument("--q", default=os.path.join(HERE, "questions_v1.1.jsonl"))
     ap.add_argument("--manual", default=os.path.join(HERE, "manual.jsonl"))
     ap.add_argument("--json")
     ap.add_argument("--fails", action="store_true", help="실패한 실행의 답을 보여 줌 (held-out 에는 쓰지 말 것)")
