@@ -661,8 +661,13 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
     # 기억 (remember() 로 저장한 사실) — 대화가 바뀌어도 유지
     _mem = _load_memory()
     _mem_block = ("[사용자에 대해 기억하는 것]\n" + "\n".join("- " + m["text"] for m in _mem[-30:]) + "\n\n") if _mem else ""
+    # 오늘 날짜: 모델은 학습 시점에 머물러 있어 "2026 월드컵은 아직 안 열림", 검색에 나온 현직 대통령을 "잘못된 정보" 로 버리는 일이 있었음
+    import time as _time
+    _now = _time.localtime()
+    _date_block = (f"[지금] {_time.strftime('%Y-%m-%d', _now)} ({'월화수목금토일'[_now.tm_wday]}요일) {_time.strftime('%H:%M', _now)}. "
+                   "너의 학습 지식은 이 날짜보다 오래됐다. 최근 일·현직자·최신 버전·가격은 검색 결과를 믿고, 기억과 다르다고 검색 결과를 버리지 마라.\n\n")
     messages = [{"role": "system", "content": SYSTEM},
-                {"role": "user", "content": f"{_ins_block}{_mem_block}{_hist_block}{_att_block}Task: {task}{_hint}{_pmap}"}]
+                {"role": "user", "content": f"{_date_block}{_ins_block}{_mem_block}{_hist_block}{_att_block}Task: {task}{_hint}{_pmap}"}]
     recent = []
     fail_streak = dup_streak = 0
     for step in range(max_steps):
