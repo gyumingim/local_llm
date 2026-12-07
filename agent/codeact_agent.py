@@ -687,6 +687,10 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
         messages.append({"role": "assistant", "content": out})
         code = extract_code(out)
         early_final = "FINAL:" in out and code is not None
+        if early_final and is_print_only(code):
+            # FINAL 옆 코드가 고정 문장 print 뿐(예: print("검색 완료")) = 결과를 바꿀 수 없는 코드
+            # → 버리고 다음 단계에서 같은 답을 또 쓰게 하지 말고 바로 그 FINAL 로 끝냄
+            early_final = False
         if "FINAL:" in out and not early_final:
             # Self-Refine 제거: 로컬 30B에서 self-review가 완료를 방해(무한 개선 유도)하고
             # 엣지케이스 개선 효과도 없어 순해로움 → 바로 종료 (실패 기반 개선)
