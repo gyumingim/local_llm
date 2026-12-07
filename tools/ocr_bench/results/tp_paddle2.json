@@ -1,0 +1,62 @@
+{
+ "engine": "tp_paddle2.json",
+ "cold_s": 4.392041799999788,
+ "warm_s": {
+  "p2_word.jpg": 1.6840267999996286,
+  "p3_english_mc.jpg": 1.5123137999999017,
+  "p4_percent.jpg": 1.8673077000003104,
+  "p5_fraction.jpg": 1.3888570999988588,
+  "p6_korean_mc.jpg": 1.7735050999999658
+ },
+ "text": {
+  "p1_equation.jpg": [
+   "1.다음 방정식을 푸시오.",
+   "3x+7=25"
+  ],
+  "p2_word.jpg": [
+   "2.사과 한개에1,200원, 배한개에2,500원입니다.",
+   "사과 4개와 배 3개를 사면 모두 얼마입니까?"
+  ],
+  "p3_english_mc.jpg": [
+   "3. Which word is closest in meaning to \"rapid\"?",
+   "(A) slow (B) quick (C) heavy (D) quiet"
+  ],
+  "p4_percent.jpg": [
+   "4.정가 45,000원짜리 옷을30% 할인하여 팔았습니다.",
+   "판매 가격은 얼마입니까?"
+  ],
+  "p5_fraction.jpg": [
+   "5.다음을 계산하여 기약분수로 나타내시오.",
+   "3|+",
+   "(주의: '3|+' 줄은 잘못 읽었을 수 있음 — 수식·분수·그림이면 see_image('probs\\\\p5_fraction.jpg', '수식과 보기를 그대로 적어줘') 로 다시 확인하라)"
+  ],
+  "p6_korean_mc.jpg": [
+   "6.다음 중 소수가 아닌 것은?",
+   "①2 ② 13 ③ 21 ④ 29 ⑤31"
+  ]
+ },
+ "boxes0": [
+  {
+   "text": "1.다음 방정식을 푸시오.",
+   "score": 0.916,
+   "box": [
+    39,
+    53,
+    447,
+    113
+   ],
+   "suspect": false
+  },
+  {
+   "text": "3x+7=25",
+   "score": 0.993,
+   "box": [
+    88,
+    121,
+    304,
+    170
+   ],
+   "suspect": false
+  }
+ ]
+}

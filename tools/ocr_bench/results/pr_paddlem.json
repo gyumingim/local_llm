@@ -1,0 +1,48 @@
+{
+ "engine": "paddlem",
+ "cold_s": 4.566865700000562,
+ "warm_s": {
+  "p1_equation.jpg": 1.206592600001386,
+  "p2_word.jpg": 1.8105089999990014,
+  "p3_english_mc.jpg": 1.7014477000011539,
+  "p4_percent.jpg": 2.091286399998353,
+  "p5_fraction.jpg": 1.3906299000009312,
+  "p6_korean_mc.jpg": 1.686882499998319
+ },
+ "first_pass_s": {
+  "p1_equation.jpg": 1.3579162999994878,
+  "p2_word.jpg": 1.8837618999987171,
+  "p3_english_mc.jpg": 1.7113738999996713,
+  "p4_percent.jpg": 2.0165472000007867,
+  "p5_fraction.jpg": 1.4180247000003874,
+  "p6_korean_mc.jpg": 1.7546624999995402
+ },
+ "text": {
+  "p1_equation.jpg": [
+   "1.다음 방정식을 푸시오.",
+   "3x+7=25"
+  ],
+  "p2_word.jpg": [
+   "2.사과 한개에1,200원, 배한개에2,500원입니다.",
+   "사과 4개와 배 3개를 사면 모두 얼마입니까?"
+  ],
+  "p3_english_mc.jpg": [
+   "3. Which word is closest in meaning to \"rapid\"?",
+   "(A) slow (B) quick (C) heavy (D) quiet"
+  ],
+  "p4_percent.jpg": [
+   "4.정가 45,000원짜리 옷을30% 할인하여 팔았습니다.",
+   "판매 가격은 얼마입니까?"
+  ],
+  "p5_fraction.jpg": [
+   "5.다음을 계산하여 기약분수로 나타내시오.",
+   "3|+"
+  ],
+  "p6_korean_mc.jpg": [
+   "6.다음 중 소수가 아닌 것은?",
+   "①2 ② 13 ③ 21 ④ 29",
+   "⑤31"
+  ]
+ },
+ "info": {}
+}

@@ -9,6 +9,7 @@ CodeAct 에이전트 — 개선판 (mini-swe-agent / smolagents 교훈 반영)
 import io, sys, os, re, json, threading, contextlib, traceback, urllib.request, urllib.error, warnings
 warnings.filterwarnings("ignore", category=DeprecationWarning)  # python-hwpx 등의 경고가 관찰 결과를 어지럽히지 않게
 from file_tools import read_file as _read_file, make_pdf as _make_pdf  # 여러 형식 파일 읽기·PDF 만들기 (같은 폴더)
+from ocr_tool import ocr as _ocr  # 사진 속 글자 읽기 (PaddleOCR 작업자 프로세스, 같은 폴더)
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows cp949 콘솔 유니코드 출력 크래시 방지
 except Exception:
@@ -383,6 +384,8 @@ def _detect_action(code):
         return "🔎 이미지 검색"
     if "see_image" in code:
         return "🖼 이미지 읽기"
+    if "ocr(" in code:
+        return "🔤 글자 읽기"
     if "get_weather" in code:
         return "🌤 날씨 조회"
     if "web_search" in code or "fetch_url" in code:
@@ -429,7 +432,9 @@ Helpers already available (call directly, no import needed):
   · 파워포인트 .pptx: from pptx import Presentation; p=Presentation(); s=p.slides.add_slide(p.slide_layouts[1]); s.shapes.title.text=...; s.placeholders[1].text=...; p.save("out.pptx")
   · PDF: make_pdf("out.pdf", text, title="제목") (한글 글꼴 자동). PDF 고치기·합치기는 import fitz (PyMuPDF)
   · csv: df.to_csv("out.csv", index=False, encoding="utf-8-sig") (엑셀에서 한글 안 깨지게)
-- see_image(path, question) -> 이미지 내용을 글로 (비전 모델). 사용자가 이미지를 첨부하면 이것으로 먼저 읽고 답하라. 질문을 구체적으로 넘겨라
+- ocr(path) -> 이미지 속 글자를 줄 단위 텍스트로 (OCR, 빠르고 정확). 글자·문서·화면·간판을 읽을 때는 이것을 써라
+- see_image(path, question) -> 이미지 내용을 글로 (비전 모델). 장면·사물·그림·표 모양 설명용. 질문을 구체적으로 넘겨라
+- 사진 속 문제를 풀어 달라면: ocr 로 읽고, 수식이 빠지거나 깨져 보이면(예: '3|+') 포기하지 말고 see_image(path, '수식과 보기를 그대로 적어줘') 로 다시 읽어라. 계산은 반드시 파이썬으로 하고, FINAL 에 정답을 먼저 쓰고 짧은 풀이를 붙여라
 - 그림·그래프를 만들어 달라면 matplotlib 등으로 workspace 에 .png 로 저장하라 (plt.savefig('chart.png')) — 저장한 이미지는 사용자 화면에 자동으로 보인다. plt.show() 금지
 - 프로그램·코드를 만들어 달라는 요청은 아무리 짧아도 반드시 .py 등 파일로 workspace 에 저장하고(open(path,'w')), run_py(path) 로 실행해 확인한 뒤 FINAL 하라. 저장한 파일은 사용자가 화면에서 내려받는다. FINAL 에는 파일 이름을 적어라
 - 웹에서 찾은 자료·출처를 답에 적을 때는 반드시 각 항목에 web_search 결과의 실제 url 을 함께 써라. 형식: [제목](https://...) — 링크 없는 자료 목록 금지, url 을 지어내지 말 것
@@ -541,7 +546,7 @@ def _capture(buf):
 
 def execute(code, ns, timeout=25):
     """persistent namespace에서 코드 실행 (threading timeout으로 무한루프/블로킹 방지)"""
-    if "image_search(" in code or "see_image(" in code:  # 그림 내려받기·비전 모델 호출은 25초로 모자람
+    if "image_search(" in code or "see_image(" in code or "ocr(" in code:  # 그림 내려받기·비전 모델·OCR 첫 로드는 25초로 모자람
         timeout = max(timeout, int(os.environ.get("AGENT_SLOW_TIMEOUT", "150")))
     # 안전 가드: 명백히 위험한 시스템/삭제 명령 차단
     danger = [d for d in ("shutil.rmtree", "os.system", "subprocess", "os.remove", "os.unlink", "rmdir", "os.rmdir") if d in code]
@@ -639,7 +644,7 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
     os.chdir(WORKSPACE)  # 파일 작업을 workspace로 격리
     if WORKSPACE not in sys.path:
         sys.path.insert(0, WORKSPACE)  # workspace 파일끼리 import 가능하게 (멀티파일 조율)
-    ns = {"__name__": "__agent__", "open": _open_utf8, "web_search": _web_search, "fetch_url": _fetch_url, "get_weather": _get_weather, "see_image": _see_image, "image_search": _image_search, "remember": _remember, "read_file": _read_file, "make_pdf": _make_pdf,
+    ns = {"__name__": "__agent__", "open": _open_utf8, "web_search": _web_search, "fetch_url": _fetch_url, "get_weather": _get_weather, "see_image": _see_image, "ocr": _ocr, "image_search": _image_search, "remember": _remember, "read_file": _read_file, "make_pdf": _make_pdf,
           "save_skill": _save_skill, "use_skill": _use_skill, "run_py": _run_py,
           "search_codebase": _search_codebase, "grep_code": _grep_code}
     _sk = _load_skills()

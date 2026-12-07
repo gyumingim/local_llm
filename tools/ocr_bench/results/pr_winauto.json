@@ -1,0 +1,49 @@
+{
+ "engine": "winauto",
+ "cold_s": 0.5669374000008247,
+ "warm_s": {
+  "p1_equation.jpg": 0.3233905999986746,
+  "p2_word.jpg": 0.3496549999999843,
+  "p3_english_mc.jpg": 0.611128300000928,
+  "p4_percent.jpg": 0.5396230000005744,
+  "p5_fraction.jpg": 0.539258399998289,
+  "p6_korean_mc.jpg": 0.6335180999994918
+ },
+ "first_pass_s": {
+  "p1_equation.jpg": 0.4318677999999636,
+  "p2_word.jpg": 0.34271110000008775,
+  "p3_english_mc.jpg": 0.3682275999999547,
+  "p4_percent.jpg": 0.2956902000005357,
+  "p5_fraction.jpg": 0.30301520000102755,
+  "p6_korean_mc.jpg": 0.32730720000108704
+ },
+ "text": {
+  "p1_equation.jpg": [
+   "1. 다음 방정식을 푸시오.",
+   "3x+ 7= 25"
+  ],
+  "p2_word.jpg": [
+   "2. 사과 한 개에 1,200원, 배 한 개에 2,500원입니다.",
+   "사과 4개와 배 3개를 사면 모두 얼마입니까?"
+  ],
+  "p3_english_mc.jpg": [
+   "3. Which word is closest ln meamng tO \"rapid\"?",
+   "(시 slow (B)quick (C)heavy (D)quiet"
+  ],
+  "p4_percent.jpg": [
+   "4. 정가 45,000원짜리 옷을 300/0 할인하여 팔았습니다.",
+   "판매 가격은 얼마입니까?"
+  ],
+  "p5_fraction.jpg": [
+   "5. 다음을 계산하여 기약분수로 나타내시오."
+  ],
+  "p6_korean_mc.jpg": [
+   "6. 다음 중 소수가 아닌 것은?",
+   "㉦ 2 ㉨13 21 ㉦ 29 ㉭31"
+  ]
+ },
+ "info": {
+  "win_lang": "ko",
+  "max_dim": 10000
+ }
+}

@@ -1,0 +1,45 @@
+{
+ "p1_equation.jpg": {
+  "answer": "x = 6",
+  "check": [
+   "6"
+  ]
+ },
+ "p2_word.jpg": {
+  "answer": "12,300원",
+  "check": [
+   "12300",
+   "12,300"
+  ]
+ },
+ "p3_english_mc.jpg": {
+  "answer": "(B) quick",
+  "check": [
+   "B",
+   "quick"
+  ]
+ },
+ "p4_percent.jpg": {
+  "answer": "31,500원",
+  "check": [
+   "31500",
+   "31,500"
+  ]
+ },
+ "p5_fraction.jpg": {
+  "answer": "19/12",
+  "check": [
+   "19/12",
+   "19}{12",
+   "1 7/12",
+   "1과 12분의 7"
+  ]
+ },
+ "p6_korean_mc.jpg": {
+  "answer": "③ 21",
+  "check": [
+   "③",
+   "21"
+  ]
+ }
+}

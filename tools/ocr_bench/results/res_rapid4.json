@@ -1,0 +1,73 @@
+{
+ "engine": "rapid4",
+ "cold_s": 7.47583239999949,
+ "warm_s": {
+  "01_ko_screen.png": 0.6545422999988659,
+  "02_en_screen.png": 0.7466456000001926,
+  "03_mixed.png": 0.7967433999983768,
+  "04_photo_doc.jpg": 0.7428261000004568,
+  "05_small_ui.png": 0.8737791999992623,
+  "06_sign.jpg": 0.42208320000099775,
+  "07_dark_app.png": 0.7823356000008062
+ },
+ "first_pass_s": {
+  "01_ko_screen.png": 6.833859900001698,
+  "02_en_screen.png": 1.215255099999922,
+  "03_mixed.png": 1.285860899999534,
+  "04_photo_doc.jpg": 1.4263253000008262,
+  "05_small_ui.png": 1.7375640999998723,
+  "06_sign.jpg": 0.9038518999986991,
+  "07_dark_app.png": 1.4617187000003469
+ },
+ "text": {
+  "01_ko_screen.png": [
+   "요릉륵",
+   "오전10시팀회의3층회의실",
+   "점심약속은강남역2번출구",
+   "오후4시까지보고서제출하기",
+   "저녁에장보기:우유계란사과"
+  ],
+  "02_en_screen.png": [
+   "Settings",
+   "Wi-Fi: Connected to HomeNet _5G",
+   "Battery saver turns on at 15%",
+   "Last backup: 2026-12-01 08:42",
+   "Version 3142 6uild 7781"
+  ],
+  "03_mixed.png": [
+   "주문번호 ORD-20261207-0042",
+   "상품:USB-C충전기65W2개",
+   "e크롱고丘 IY롱Y:|Y욱HA",
+   "결제금액W58O00 VAT포함",
+   "문의: helpashopcokr"
+  ],
+  "04_photo_doc.jpg": [
+   "공지사항",
+   "12월15일부터주차장공사가시작됩니다",
+   "공사기간에는B2층을이용해주세요",
+   "Contact:관리사무소02-123-4567"
+  ],
+  "05_small_ui.png": [
+   "파일편집보기도품말",
+   "저장되지않은변경사함이있습니다",
+   "Cancel Save",
+   "Don't save",
+   "자동저장간격:5분",
+   "In 42 Col7",
+   "UTF-8",
+   "CRLF"
+  ],
+  "06_sign.jpg": [
+   "누곰눔우",
+   "OPEN 24H"
+  ],
+  "07_dark_app.png": [
+   "메시지",
+   "엄마:저녁먹었니?7시에전화해",
+   "Kim: Meeting moved to Friday 3pm",
+   "택배가문앞에도착했습니다",
+   "읽지않은메시지12개"
+  ]
+ },
+ "info": {}
+}

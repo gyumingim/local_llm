@@ -203,7 +203,7 @@ def agent(req: AgentReq):
     imgs = [p for p in req.images if os.path.isfile(in_workspace(p))]
     docs = [p for p in req.files if os.path.isfile(in_workspace(p))]
     if imgs:
-        task += "\n\n[첨부 이미지 — see_image(path, question) 로 읽어라]\n" + "\n".join(imgs)
+        task += "\n\n[첨부 이미지 — 글자·문제는 ocr(path), 장면·그림 설명은 see_image(path, question) 로 읽어라]\n" + "\n".join(imgs)
     if docs:
         task += "\n\n[첨부 파일 — read_file(path) 로 먼저 읽어라]\n" + "\n".join(docs)
     know = [p for p in req.knowledge if os.path.isfile(in_workspace(p))]

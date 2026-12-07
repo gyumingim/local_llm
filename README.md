@@ -98,7 +98,8 @@ npm run dev
 | `fetch_url(url)` | 웹 페이지 본문 텍스트 (검색 요약만으로 부족할 때) |
 | `get_weather(city)` | 실시간 날씨 + 3일 예보 (city 는 영어) |
 | `image_search(query, k)` | 이미지 검색 → `workspace/images/` 에 내려받음 → 화면에 표시 |
-| `see_image(path, question)` | 비전 모델로 이미지 읽기 |
+| `ocr(path)` | 사진 속 글자(한국어+영어)를 줄 단위 텍스트로 — 비전 모델보다 빠르고 정확. 사진 속 문제 풀기도 이것으로 읽음 |
+| `see_image(path, question)` | 비전 모델로 이미지 읽기 (장면·사물 설명) |
 | `run_py(path)` | `.py` 파일을 별도 프로세스로 실행 (30초 제한) |
 | `grep_code(pattern)` / `search_codebase(query)` | 작업 폴더 코드 검색 (정규식 / 의미 검색) |
 | `save_skill(name, code)` / `use_skill(name)` | 자주 쓰는 코드를 저장·재사용 |
@@ -261,6 +262,7 @@ SETUP.md               설치 명령 모음
 
 - 명령줄로 `codeact_agent.py` 를 직접 실행하면 기본 Ollama 주소가 개발자의 다른 PC(tailscale)로 되어 있습니다. 새 PC 에서는 `OLLAMA_HOST`·`AGENT_MODEL` 을 지정하세요. 웹 UI 는 상관없습니다.
 - SearXNG 는 다른 검색엔진의 결과를 모으므로, 요약이 예전 것이거나 엉뚱한 이미지가 섞일 수 있습니다.
+- `ocr()` 는 PaddleOCR(PP-OCRv5 한국어, CPU)를 따로 만든 가상환경에서 돌립니다 (에이전트 파이썬의 numpy 등을 바꾸지 않게): `python -m venv %USERPROFILE%\ocr_venv` → `%USERPROFILE%\ocr_venv\Scripts\python -m pip install paddlepaddle==3.3.1 paddleocr==3.8.0`. 다른 경로면 `OCR_PYTHON` 환경 변수로 지정. 없으면 Windows 내장 OCR(winrt, 한국어 언어팩)을 씁니다. 측정 결과는 `agent/ocr_tool.py` 머리말 참고.
 - SearXNG(Docker) 가 없으면 웹·이미지 검색은 DuckDuckGo(`ddgs`)로, JS 페이지 읽기는 Playwright 로 대신합니다: `pip install -r agent/requirements-optional.txt` 후 `python -m playwright install chromium`. 둘 다 선택 설치이며 결과가 SearXNG 와 다를 수 있습니다.
 - 로컬 30B 모델은 간단한 작업도 가끔 단계를 반복합니다. 반복 감지·자동 종료가 있지만 완벽하지 않습니다.
 - 큰 실제 저장소(수백 파일) 수정은 아직 약합니다.
