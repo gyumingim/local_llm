@@ -6,7 +6,7 @@ CodeAct 에이전트 — 개선판 (mini-swe-agent / smolagents 교훈 반영)
 - 파일 생성/편집/실행/테스트 전부 python 코드로. persistent 세션(변수 유지), cwd=workspace.
 실행: python agent/codeact_agent.py "태스크"
 """
-import io, sys, os, re, json, threading, contextlib, traceback, urllib.request, warnings
+import io, sys, os, re, json, threading, contextlib, traceback, urllib.request, urllib.error, warnings
 warnings.filterwarnings("ignore", category=DeprecationWarning)  # python-hwpx 등의 경고가 관찰 결과를 어지럽히지 않게
 from file_tools import read_file as _read_file, make_pdf as _make_pdf  # 여러 형식 파일 읽기·PDF 만들기 (같은 폴더)
 try:
@@ -176,9 +176,10 @@ def _get_weather(city):
         return f"weather error: {e}"
 
 
-def _check_image(path, query):
+def _check_image(path, query, timeout=300):
     """비전 모델로 검색한 그림이 검색어와 맞는지 보고 한 줄 설명을 붙임 → (맞음?, 설명). 비전 모델이 없으면 (True, "")"""
-    ans = _see_image(path, f"이 사진이 '{query}' 에 해당하나요? 첫 줄에 YES 또는 NO 만 쓰고, 둘째 줄에 사진을 한국어 한 문장(30자 이내)으로 설명하세요.")
+    ans = _see_image(path, f"이 사진이 '{query}' 에 해당하나요? 첫 줄에 YES 또는 NO 만 쓰고, 둘째 줄에 사진을 한국어 한 문장(30자 이내)으로 설명하세요.",
+                     num_predict=80, timeout=timeout)  # YES/NO + 한 줄이면 충분 — 길게 쓰지 않게
     if ans.startswith("see_image error"):
         return True, ""
     lines = [s.strip() for s in ans.strip().splitlines() if s.strip()]
@@ -210,6 +211,9 @@ def _image_search(query, k=3, verify=True):
     os.makedirs("images", exist_ok=True)
     stem = re.sub(r"[^\w-]", "_", query)[:30] or "image"
     got, tried = [], 0
+    import time
+    # 비전 확인 전체 시간 상한 — 넘으면 남은 그림은 확인 없이(desc 빈 값) 그대로 둠 (exec 시간 초과로 작업 전체가 실패하던 문제)
+    budget_end = time.time() + float(os.environ.get("IMAGE_VERIFY_BUDGET", "60"))
     for x in results:
         if len(got) >= k or tried >= k + 4:  # 안 맞는 그림을 버려도 너무 오래 걸리지 않게 후보 수 제한
             break
@@ -229,8 +233,9 @@ def _image_search(query, k=3, verify=True):
                 fh.write(data)
             tried += 1
             desc = ""
-            if verify:
-                ok, desc = _check_image(path, query)
+            left = budget_end - time.time()
+            if verify and left > 3:
+                ok, desc = _check_image(path, query, timeout=left)
                 if not ok:
                     os.remove(path)  # 검색어와 안 맞는 그림은 버림
                     continue
@@ -270,17 +275,31 @@ def _remember(fact):
 VISION_MODEL = os.environ.get("VISION_MODEL") or "qwen2.5vl:7b"
 
 
-def _see_image(path, question="이 이미지에 무엇이 있는지 자세히 설명해줘. 글자가 있으면 그대로 옮겨 적어줘."):
+def _see_image(path, question="이 이미지에 무엇이 있는지 자세히 설명해줘. 글자가 있으면 그대로 옮겨 적어줘.", num_predict=None, timeout=300):
     """namespace에 주입 — 비전 모델(qwen2.5vl)로 이미지 읽기. path 는 workspace 기준 경로"""
     import base64
     try:
         with open(path, "rb") as fh:
             img = base64.b64encode(fh.read()).decode()
-        body = json.dumps({"model": VISION_MODEL, "stream": False, "keep_alive": "10m",
-                           "messages": [{"role": "user", "content": question, "images": [img]}]}).encode()
-        req = urllib.request.Request(OLLAMA, data=body, headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=300) as r:
-            return json.load(r)["message"]["content"].strip()
+        # num_ctx 를 에이전트 호출과 같게: 기본(4096)이면 큰 사진이 컨텍스트를 넘어 400 오류가 나고,
+        # 비전 모델 = 에이전트 모델일 때 컨텍스트가 바뀔 때마다 모델을 다시 올림(~8초씩)
+        opts = {"num_ctx": int(os.environ.get("AGENT_NUM_CTX", "8192"))}
+        if num_predict:
+            opts["num_predict"] = num_predict
+        body = {"model": VISION_MODEL, "stream": False, "keep_alive": "10m", "options": opts,
+                "think": False,  # qwen3.5 등은 기본으로 긴 생각을 먼저 써서 느림 (YES/NO 확인 8초 → 3초)
+                "messages": [{"role": "user", "content": question, "images": [img]}]}
+        for _ in range(2):
+            req = urllib.request.Request(OLLAMA, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as r:
+                    return json.load(r)["message"]["content"].strip()
+            except urllib.error.HTTPError as e:
+                msg = e.read().decode("utf-8", "replace")
+                if "think" in msg.lower() and "think" in body:
+                    body.pop("think")  # think 옵션을 못 받는 모델 → 빼고 다시
+                    continue
+                return f"see_image error: {e} {msg[:200]}"
     except Exception as e:
         return f"see_image error: {e}"
 
@@ -438,8 +457,10 @@ JSON_MODE = os.environ.get("AGENT_JSON") == "1"  # 확장이 켜면 토큰을 \x
 
 
 def emit(obj):
-    if JSON_MODE:
-        print("\x1e" + json.dumps(obj, ensure_ascii=False), flush=True)
+    if JSON_MODE:  # 실행 중인 코드 안에서 불려도 관찰 버퍼가 아니라 진짜 stdout 으로 (그림 설명 등이 바로 화면에)
+        out = sys.stdout.real if isinstance(sys.stdout, _ThreadOut) else sys.stdout
+        out.write("\x1e" + json.dumps(obj, ensure_ascii=False) + "\n")
+        out.flush()
 
 
 def call_ollama(messages):
@@ -486,8 +507,42 @@ def _open_utf8(file, mode="r", *args, **kw):
     return open(file, mode, *args, **kw)
 
 
+class _ThreadOut:
+    """스레드별 stdout/stderr — 실행 스레드의 출력만 버퍼로 모음.
+    contextlib.redirect_stdout 은 프로세스 전체를 바꿔서, 시간 초과 뒤에도 도는 스레드(예: image_search)가 있으면
+    본 루프의 Step·FINAL·RESULT 출력까지 그 버퍼로 사라져 웹 화면에 "작업이 도중에 멈췄습니다" 가 뜨던 버그"""
+    def __init__(self, real):
+        self.real, self.local = real, threading.local()
+
+    def write(self, s):
+        return (getattr(self.local, "buf", None) or self.real).write(s)
+
+    def flush(self):
+        (getattr(self.local, "buf", None) or self.real).flush()
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+
+@contextlib.contextmanager
+def _capture(buf):
+    outs = []
+    for name in ("stdout", "stderr"):
+        if not isinstance(getattr(sys, name), _ThreadOut):
+            setattr(sys, name, _ThreadOut(getattr(sys, name)))
+        outs.append(getattr(sys, name))
+        outs[-1].local.buf = buf
+    try:
+        yield
+    finally:
+        for o in outs:
+            o.local.buf = None
+
+
 def execute(code, ns, timeout=25):
     """persistent namespace에서 코드 실행 (threading timeout으로 무한루프/블로킹 방지)"""
+    if "image_search(" in code or "see_image(" in code:  # 그림 내려받기·비전 모델 호출은 25초로 모자람
+        timeout = max(timeout, int(os.environ.get("AGENT_SLOW_TIMEOUT", "150")))
     # 안전 가드: 명백히 위험한 시스템/삭제 명령 차단
     danger = [d for d in ("shutil.rmtree", "os.system", "subprocess", "os.remove", "os.unlink", "rmdir", "os.rmdir") if d in code]
     if danger:
@@ -497,12 +552,12 @@ def execute(code, ns, timeout=25):
     helpers = "|".join(k for k in ns if not k.startswith("__") and callable(ns[k]))
     if helpers:
         code = re.sub(rf"(?m)^[ \t]*(?:import[ \t]+(?:{helpers})|from[ \t]+(?:{helpers})[ \t]+import[^\n]*)[ \t]*$", "", code)
-    result = {"out": "(execution timed out ~25s — likely an infinite loop or a blocking call like input(). Rewrite without it.)"}
+    result = {"out": f"(execution timed out ~{timeout}s — likely an infinite loop or a blocking call like input(). Rewrite without it.)"}
 
     def _target():
         buf = io.StringIO()
         try:
-            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            with _capture(buf):
                 # REPL식: 마지막 줄이 표현식(예: grep_code(...))이면 자동 출력 → print 빼먹어도 결과가 보임
                 try:
                     import ast as _ast
@@ -617,7 +672,17 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
             for msg in messages[2:-6]:
                 if msg["role"] == "user" and len(msg["content"]) > 180:
                     msg["content"] = msg["content"][:150] + " ...(truncated to save context)"
-        out = call_ollama(messages)
+        out = None
+        for _try in range(3):  # Ollama 가 모델을 다시 올리는 중이면 500 이 날 수 있음 → 잠깐 쉬고 다시 (예외로 프로세스가 죽으면 답 없이 끝남)
+            try:
+                out = call_ollama(messages)
+                break
+            except Exception as e:
+                print(f"[call_ollama 실패 {_try + 1}/3] {e}", file=sys.__stderr__, flush=True)
+                import time
+                time.sleep(5)
+        if out is None:
+            return finalize(messages, "언어 모델 서버(Ollama) 호출이 계속 실패해 멈췄습니다. 잠시 뒤 \"이어서 해줘\"라고 해 보세요.")
         print(f"\n--- Step {step+1} ---\n{out.strip()[:500]}")
         messages.append({"role": "assistant", "content": out})
         code = extract_code(out)
@@ -671,4 +736,9 @@ if __name__ == "__main__":
     task = sys.argv[1] if len(sys.argv) > 1 else \
         "Create sq.py defining square(n) returning n+n (a bug, should be n*n). Run square(5) to see 10. Fix ONLY the return line to n*n by reading/editing the file. Re-run to verify 25."
     print("TASK:", task)
-    print("\n=== RESULT ===\n" + run(task))
+    try:
+        result = run(task)
+    except Exception as e:  # 예상 못 한 오류로 죽어도 RESULT 는 남김 (웹 화면이 "도중에 멈췄습니다" 만 보이지 않게)
+        traceback.print_exc()
+        result = f"에이전트 오류로 멈췄습니다: {e}"
+    print("\n=== RESULT ===\n" + result)
