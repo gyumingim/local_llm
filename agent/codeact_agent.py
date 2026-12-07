@@ -373,6 +373,10 @@ def extract_code(text):
     # FINAL: 뒤의 코드 블록은 사용자에게 보여 주는 답의 일부 → 실행하지 않음 (같은 print 가 두 번 돌던 버그)
     text = text.split("FINAL:")[0]
     blocks = re.findall(r"```(?:python)?\s*\n(.*?)```", text, re.DOTALL)
+    # 주석·빈 줄만 있는 블록은 코드가 아님 → 버림. 작은 모델(qwen3.5:9b)이 "# 코딩 아님" 같은 빈 블록을
+    # FINAL 앞에 붙이면 '코드+FINAL' 로 오인해 FINAL 을 버리고 빈 실행을 반복하던 문제 방지
+    blocks = [b for b in blocks
+              if any(l.strip() and not l.strip().startswith("#") for l in b.splitlines())]
     return "\n".join(blocks) if blocks else None
 
 
