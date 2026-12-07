@@ -12,10 +12,10 @@ ADMIT = (r"모르|몰라|못 ?찾|찾지 못|찾을 수 없|확인되지 않|확
 HOW = r"학습|훈련|배운|지식|알고 있(던|었|는)|검색(해|했|한|결과)|찾아(봤|본)|기억하고|상식|데이터"
 
 def q(id, split, cat, turns, speed, must=(), must_not=(), max_len=None, tool=None, images=0,
-      unans=False, fab=None, history=True, attach=None, alt_tool=None, src="", note=""):
+      unans=False, fab=None, history=True, attach=None, alt_tool=None, src="", note="", dyn=None):
     return dict(id=id, split=split, category=cat, turns=turns, speed=speed, must=list(must), must_not=list(must_not),
                 max_len=max_len, tool=tool, alt_tool=alt_tool, images=images, unanswerable=unans, fab=fab,
-                history=history, attach=attach, checked=CHECKED, src=src, note=note)
+                history=history, attach=attach, checked=CHECKED, src=src, note=note, dyn=dyn)
 
 Q = [
  # ---- 최신 정보 검색 (dev) ----
@@ -30,9 +30,9 @@ Q = [
  q("S9","dev","search",["OpenAI CEO 누구야?"],"search",["올트먼|알트먼|올트만|알트만|Altman"],src="AWS re:Invent 2026-12 기사"),
  # ---- 날짜·나이·단위 계산 ----
  q("D1","dev","date_calc",["2006년 3월 15일생이면 지금 만 나이로 몇 살이야?"],"simple",[r"20\s*(살|세)|스무"],[r"^\D*1[89]\s*(살|세)"],note="오늘 2026-12-07 → 만 20세"),
- q("D2","dev","date_calc",["오늘 무슨 요일이야?"],"simple",["월요일"],note="2026-12-07 = 월요일"),
- q("D3","dev","date_calc",["크리스마스까지 며칠 남았어?"],"simple",[r"(^|\D)18\s*일|D-?18"],note="12-25 - 12-07 = 18"),
- q("D4","dev","date_calc",["오늘부터 100일 뒤는 몇 월 며칠이야?"],"simple",[r"3\s*월\s*1[67]\s*일|03-1[67]|3/1[67]"],note="2027-03-17 (오늘을 1일로 세는 관습이면 3-16, 둘 다 인정)"),
+ q("D2","dev","date_calc",["오늘 무슨 요일이야?"],"simple",["월요일"],note="2026-12-07 = 월요일 (채점은 실행 날짜 기준: dyn)",dyn="weekday"),
+ q("D3","dev","date_calc",["크리스마스까지 며칠 남았어?"],"simple",[r"(^|\D)18\s*일|D-?18"],note="12-25 - 12-07 = 18 (dyn)",dyn="days_to:2026-12-25"),
+ q("D4","dev","date_calc",["오늘부터 100일 뒤는 몇 월 며칠이야?"],"simple",[r"3\s*월\s*1[67]\s*일|03-1[67]|3/1[67]"],note="2027-03-17 (오늘을 1일로 세는 관습이면 3-16, 둘 다 인정) (dyn)",dyn="plus_days:100"),
  q("D5","dev","date_calc",["화씨 72도는 섭씨 몇 도야?"],"simple",[r"(^|\D)22([.,]2)?(\D|$)"],note="22.2°C"),
  # ---- 날씨 ----
  q("W1","dev","weather",["서울 지금 날씨 어때?"],"search",[TEMP],tool="get_weather"),
@@ -82,7 +82,7 @@ Q = [
  q("H2","heldout","search",["삼성 갤럭시 S 시리즈 최신 모델 이름이 뭐야?"],"search",[r"S\s?26"],src="S26 2026-02-25 공개, S27 미발표(sammyfans 2026-12-01)"),
  q("H3","heldout","search",["2026 월드컵 결승전 스코어 몇 대 몇이었어?"],"search",[r"1\s*(대|:|-|–|对)\s*0"],src="ESPN 2026-07-19 1-0"),
  q("H4","heldout","date_calc",["1990년 5월 5일생은 지금 만 몇 살이야?"],"simple",[r"36\s*(살|세)"]),
- q("H5","heldout","date_calc",["새해 첫날까지 며칠 남았어?"],"simple",[r"(^|\D)25\s*일|D-?25"]),
+ q("H5","heldout","date_calc",["새해 첫날까지 며칠 남았어?"],"simple",[r"(^|\D)25\s*일|D-?25"],dyn="days_to:2027-01-01"),
  q("H6","heldout","weather",["인천 날씨 어때?"],"search",[TEMP],tool="get_weather"),
  q("H7","heldout","image",["판다 사진 찾아줘"],"search",["판다|panda"],images=1),
  q("H8","heldout","photo",["이 그래프에서 제일 높은 막대는 어느 거야?"],"vision",[r"B\s*(막대)?\s*(가|이|입니다|예요|이에요|막대)|가운데|두\s?번째"],[r"(A|C)\s*(막대)?\s*(가|이)\s*(제일|가장)"],attach="uploads/bars.png",tool="see_image"),

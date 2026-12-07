@@ -21,6 +21,26 @@ FACT_CATS = {"search", "date_calc", "multiturn", "short"}
 SIMPLE_T, SEARCH_T = 10.0, 30.0
 
 
+def dyn_must(q, r):
+    """날짜에 따라 정답이 바뀌는 문제: 실행 날짜(ts, 노트북 시계 = 에이전트가 본 날짜)로 정답 정규식을 만든다.
+    (평가가 자정을 넘겨 2026-12-08 로 바뀐 것 때문에 추가)"""
+    import datetime as dt
+    kind = q.get("dyn")
+    if not kind:
+        return q["must"]
+    d = dt.date.fromisoformat(r["ts"][:10])
+    if kind == "weekday":
+        return ["월화수목금토일"[d.weekday()] + "요일"]
+    if kind.startswith("days_to:"):
+        n = (dt.date.fromisoformat(kind[8:]) - d).days
+        return [rf"(^|\D){n}\s*일|D-?{n}(\D|$)"]
+    if kind.startswith("plus_days:"):
+        t = d + dt.timedelta(int(kind[10:]))
+        t0 = t - dt.timedelta(1)  # 오늘을 1일로 세는 관습도 인정
+        return [rf"({t.month}\s*월\s*({t.day}|{t0.day})\s*일)|{t.month:02d}-({t.day:02d}|{t0.day:02d})|{t.month}/({t.day}|{t0.day})(\D|$)"]
+    raise ValueError(kind)
+
+
 def judge(q, r):
     last = r["turns"][-1]
     ans = (r.get("answer") or "").strip()
@@ -34,7 +54,7 @@ def judge(q, r):
     stop = (not ans) or last.get("killed") or bool(STOP_PAT.search(ans))
     if stop:
         reasons.append("stop")
-    ok_must = all(re.search(p, ans, re.I) for p in q["must"])
+    ok_must = all(re.search(p, ans, re.I) for p in dyn_must(q, r))
     if not ok_must:
         reasons.append("must")
     alt_ok = bool(q.get("alt_tool")) and (q["alt_tool"] + "(") in codes
