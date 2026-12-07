@@ -670,7 +670,8 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
     messages = [{"role": "system", "content": SYSTEM},
                 {"role": "user", "content": f"{_date_block}{_ins_block}{_mem_block}{_hist_block}{_att_block}Task: {task}{_hint}{_pmap}"}]
     recent = []
-    fail_streak = dup_streak = 0
+    fail_streak = dup_streak = textonly_streak = 0
+    last_text = ""
     for step in range(max_steps):
         emit({"t": "step", "n": step + 1})  # 현재 단계 알림 (확장 진행표시용)
         # context 압축 (mini-swe-agent 교훈): 오래된 observation을 잘라 context bloat 방지
@@ -704,8 +705,20 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
         # 코드와 FINAL 을 한 응답에 같이 쓰면 = 실행 결과를 보기 전에 답을 지어냄 ("[온도]°C" 같은 빈칸 답)
         # → FINAL 은 버리고 코드를 먼저 실행한 뒤, 결과를 보고 다시 FINAL 하게 한다
         if not code:
+            # 코드도 FINAL 도 없는 글 답: 한 번은 다시 요청하고, 두 번 연속이면 그 글을 답으로 받음
+            # (예전엔 반복 감지가 글 답에 안 걸려 같은 답·빈 답을 단계 상한 60 까지 되풀이 → 답 없이 멈춤)
+            text = re.sub(r"(?is)^\s*thought:\s*", "", out.strip()).strip()
+            if text:
+                last_text = text
+            textonly_streak += 1
+            if textonly_streak >= 2:
+                if last_text:
+                    print("FINAL: " + last_text.replace("\n", " "))
+                    return last_text
+                return finalize(messages, "답을 만들지 못했습니다. 질문을 조금 바꿔 다시 물어봐 주세요.")
             messages.append({"role": "user", "content": "Observation: no code block found. Write a ```python block or FINAL:."})
             continue
+        textonly_streak = 0
         if is_print_only(code) and not early_final:
             # 고정 문장만 print = 사용자에게 하는 말 → 그 출력을 답으로 바로 끝냄 (같은 인사를 단계마다 반복하던 루프 방지)
             ans = execute(code, ns).strip()
