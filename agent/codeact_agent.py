@@ -707,7 +707,14 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
         if not code:
             # 코드도 FINAL 도 없는 글 답: 한 번은 다시 요청하고, 두 번 연속이면 그 글을 답으로 받음
             # (예전엔 반복 감지가 글 답에 안 걸려 같은 답·빈 답을 단계 상한 60 까지 되풀이 → 답 없이 멈춤)
+            is_thought = bool(re.match(r"(?is)^\s*thought:", out))
             text = re.sub(r"(?is)^\s*thought:\s*", "", out.strip()).strip()
+            if text and not is_thought and "```" not in text:
+                # 'Thought:' 로 시작하지 않고 코드 블록도 없는 맨글 = 사용자에게 하는 답 → 바로 답으로 받고 끝냄
+                # (되물으면 같은 글을 FINAL 로 한 번 더 쓰느라 단계 하나(약 5~8초)를 버렸고, 두 번째 글이
+                #  "FINAL 로 마무리하겠습니다" 같은 빈말이면 맞는 첫 답을 버렸음 — r2b_meta D2 rep0)
+                print("FINAL: " + text.replace("\n", " "))
+                return text
             if text:
                 last_text = text
             textonly_streak += 1
