@@ -25,36 +25,125 @@ WORKSPACE = os.path.abspath(os.environ.get("AGENT_WORKSPACE", os.path.join(BASE,
 os.makedirs(WORKSPACE, exist_ok=True)
 SKILLS_FILE = os.path.join(BASE, "skills.json")
 SEARXNG = "http://localhost:8888/search"
+_PIP_DDGS = "pip install ddgs"
+_PIP_PW = "pip install playwright && python -m playwright install chromium"
+
+
+def _debug(msg):
+    """AGENT_DEBUG=1 일 때만 어느 검색·읽기 백엔드가 답했는지 남김 (실행 중 stderr 는 관찰 결과로 들어가므로 진짜 stderr 로)"""
+    if os.environ.get("AGENT_DEBUG") == "1":
+        try:
+            print(f"[debug] {msg}", file=sys.__stderr__, flush=True)
+        except Exception:
+            pass
+
+
+def _searxng(params, timeout=15):
+    """SearXNG JSON 결과 목록. 서버가 꺼져 있으면 3초 안에 연결 실패로 끝나게 먼저 접속만 확인"""
+    import socket, urllib.parse
+    u = urllib.parse.urlsplit(SEARXNG)
+    socket.create_connection((u.hostname, u.port or 80), timeout=3).close()
+    with urllib.request.urlopen(SEARXNG + "?" + urllib.parse.urlencode(dict(params, format="json")), timeout=timeout) as r:
+        return json.load(r).get("results", [])
+
+
+def _ddgs(kind, query, k):
+    """SearXNG 가 없을 때 DuckDuckGo(ddgs 패키지) 로 검색. 패키지가 없으면 ImportError"""
+    from ddgs import DDGS  # 선택 설치 — 표준 라이브러리만으로도 에이전트가 뜨도록 여기서 import
+    region = "kr-kr" if re.search(r"[가-힣]", query) else "us-en"
+    err = None
+    for backend in ("auto", "bing,yahoo,duckduckgo"):  # auto 가 가끔 'No results' → 엔진을 바꿔 한 번 더
+        try:
+            res = getattr(DDGS(timeout=8), kind)(query, region=region, safesearch="moderate", max_results=k, backend=backend)
+            if res:
+                return res
+        except Exception as e:
+            err = e
+    if err is not None:
+        raise err
+    return []
 
 
 def _web_search(query, k=3):
-    """namespace에 주입 — 에이전트가 코드에서 web_search(...) 호출 (SearXNG 로컬)"""
-    import urllib.parse
+    """namespace에 주입 — 에이전트가 코드에서 web_search(...) 호출 (SearXNG 로컬 → 안 되면 DuckDuckGo)"""
+    res, errs = [], []
     try:
-        url = SEARXNG + "?" + urllib.parse.urlencode({"q": query, "format": "json"})
-        with urllib.request.urlopen(url, timeout=15) as r:
-            data = json.load(r)
         res = [{"title": x.get("title"), "url": x.get("url"), "content": (x.get("content") or "")[:200]}
-               for x in data.get("results", [])[:k]]
-        emit({"t": "sources", "items": [{"title": r["title"], "url": r["url"]} for r in res if r["url"]]})  # 화면의 출처 카드
-        return res
+               for x in _searxng({"q": query})[:k]]
+        _debug(f"web_search: searxng {len(res)}")
     except Exception as e:
-        return f"search error: {e}"
+        errs.append(f"searxng: {e}")
+    if not res:
+        try:
+            res = [{"title": x.get("title"), "url": x.get("href"), "content": (x.get("body") or "")[:200]}
+                   for x in _ddgs("text", query, k)[:k]]
+            _debug(f"web_search: ddgs {len(res)}")
+        except ImportError:
+            errs.append(f"ddgs 미설치 ({_PIP_DDGS})")
+        except Exception as e:
+            errs.append(f"ddgs: {e}")
+    if not res and errs:
+        return "search error: " + "; ".join(errs)
+    emit({"t": "sources", "items": [{"title": r["title"], "url": r["url"]} for r in res if r["url"]]})  # 화면의 출처 카드
+    return res
+
+
+_SERP = re.compile(r"(?i)^https?://([^/]*\.)?(google\.[^/]+/search|bing\.com/search|duckduckgo\.com|search\.naver\.com|search\.daum\.net|search\.yahoo\.com)")
+
+
+def _html_to_text(html):
+    html = re.sub(r"(?is)<(script|style|noscript).*?</\1>", " ", html)
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()
+
+
+def _fetch_playwright(url, timeout_ms=15000):
+    """JS 로 그리는 페이지·urllib 이 막힌 페이지를 헤드리스 Chromium 으로 열어 보이는 글을 읽음 → (제목, 본문). 우회 기능은 쓰지 않음"""
+    from playwright.sync_api import sync_playwright  # 선택 설치 — 여기서 import
+    with sync_playwright() as p:
+        b = p.chromium.launch(headless=True)
+        try:
+            pg = b.new_page()
+            pg.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
+            try:
+                pg.wait_for_load_state("networkidle", timeout=4000)  # JS 가 내용을 채울 시간 (안 끝나도 진행)
+            except Exception:
+                pass
+            return pg.title(), re.sub(r"\s+", " ", pg.inner_text("body", timeout=3000)).strip()
+        finally:
+            b.close()
 
 
 def _fetch_url(url, max_chars=3000):
-    """namespace에 주입 — 웹 페이지 본문 텍스트 (web_search 스니펫만으로 부족할 때)"""
+    """namespace에 주입 — 웹 페이지 본문 텍스트 (web_search 스니펫만으로 부족할 때).
+    urllib 으로 먼저 읽고, 실패(403 등)하거나 글이 200자 미만(JS 페이지)이면 Playwright 로 다시 읽음"""
+    title, text, err = None, "", None
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=15) as r:
             html = r.read().decode(r.headers.get_content_charset() or "utf-8", "replace")
-        title = re.search(r"(?is)<title[^>]*>(.*?)</title>", html)
-        emit({"t": "sources", "items": [{"title": re.sub(r"\s+", " ", title.group(1)).strip()[:120] if title else url, "url": url}]})
-        html = re.sub(r"(?is)<(script|style|noscript).*?</\1>", " ", html)
-        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()
-        return text[:max_chars]
+        m = re.search(r"(?is)<title[^>]*>(.*?)</title>", html)
+        title = re.sub(r"\s+", " ", m.group(1)).strip() if m else None
+        text = _html_to_text(html)
+        _debug(f"fetch_url: urllib {len(text)} chars")
     except Exception as e:
-        return f"fetch error: {e}"
+        err = e
+    timed_out = err is not None and "timed out" in str(err).lower()  # 응답 없는 사이트는 다시 열어도 25초 실행 제한만 넘김
+    if len(text) < 200 and not timed_out and not _SERP.match(url) and str(url).startswith(("http://", "https://")):
+        try:
+            t2, x2 = _fetch_playwright(url)
+            _debug(f"fetch_url: playwright {len(x2)} chars")
+            if len(x2) > len(text):
+                title, text, err = t2 or title, x2, None
+        except ImportError:
+            if err is not None:
+                return f"fetch error: {err} (JS 페이지·차단 페이지 읽기용 Playwright 미설치: {_PIP_PW})"
+        except Exception as e:
+            if err is not None:
+                return f"fetch error: {err}; playwright: {str(e).splitlines()[0][:200]}"
+    if err is not None:
+        return f"fetch error: {err}"
+    emit({"t": "sources", "items": [{"title": (title or url)[:120], "url": url}]})
+    return text[:max_chars]
 
 
 _WMO = {0: "맑음", 1: "대체로 맑음", 2: "구름 조금", 3: "흐림", 45: "안개", 48: "안개", 51: "약한 이슬비", 53: "이슬비", 55: "강한 이슬비",
@@ -99,15 +188,25 @@ def _check_image(path, query):
 
 
 def _image_search(query, k=3, verify=True):
-    """namespace에 주입 — 이미지 검색(SearXNG) 후 workspace/images/ 에 내려받음. 내려받은 그림은 웹 화면에 자동으로 보인다.
+    """namespace에 주입 — 이미지 검색(SearXNG → 안 되면 DuckDuckGo) 후 workspace/images/ 에 내려받음. 내려받은 그림은 웹 화면에 자동으로 보인다.
     verify=True 면 비전 모델로 검색어와 안 맞는 그림(예: '드론' 검색에 섞인 레고 로봇)은 버리고 한 줄 설명을 붙인다"""
-    import urllib.parse
+    results, errs = [], []
     try:
-        url = SEARXNG + "?" + urllib.parse.urlencode({"q": query, "format": "json", "categories": "images"})
-        with urllib.request.urlopen(url, timeout=20) as r:
-            results = json.load(r).get("results", [])
+        results = _searxng({"q": query, "categories": "images"}, timeout=20)
+        _debug(f"image_search: searxng {len(results)}")
     except Exception as e:
-        return f"image_search error: {e}"
+        errs.append(f"searxng: {e}")
+    if not results:
+        try:  # DuckDuckGo 결과를 SearXNG 모양(img_src·url·title)으로 맞춤
+            results = [{"img_src": x.get("image"), "url": x.get("url"), "title": x.get("title")}
+                       for x in _ddgs("images", query, k + 8)]
+            _debug(f"image_search: ddgs {len(results)}")
+        except ImportError:
+            errs.append(f"ddgs 미설치 ({_PIP_DDGS})")
+        except Exception as e:
+            errs.append(f"ddgs: {e}")
+    if not results and errs:
+        return "image_search error: " + "; ".join(errs)
     os.makedirs("images", exist_ok=True)
     stem = re.sub(r"[^\w-]", "_", query)[:30] or "image"
     got, tried = [], 0
@@ -297,8 +396,8 @@ Rules:
 - 이전 단계에서 이미 확인·시도한 것을 반복하지 말 것 — 매 단계는 반드시 새로운 진전이어야 한다. 같은 계획을 다시 쓰지 말 것.
 - "요약·설명·파악" 같은 요청은 관련 파일 1~3개만 빠르게 보고 곧바로 FINAL로 답하라. 모든 파일을 다 읽으려 하지 말 것. 정보가 충분하면 헤매지 말고 즉시 FINAL.
 Helpers already available (call directly, no import needed):
-- web_search(query) -> list of {title, url, content}   # local SearXNG. 스니펫이 부족하면 fetch_url 로 본문을 읽어라
-- fetch_url(url) -> 웹 페이지 본문 텍스트 (앞 3000자)
+- web_search(query) -> list of {title, url, content}   # SearXNG, 없으면 DuckDuckGo. 스니펫이 부족하면 fetch_url 로 본문을 읽어라
+- fetch_url(url) -> 웹 페이지 본문 텍스트 (앞 3000자). JS 로 그리는 페이지도 읽힌다
 - image_search(query, k=3) -> 이미지를 찾아 workspace/images/ 에 내려받고 [{path, title, source, desc}] 를 돌려줌 (비전 모델이 검색어와 안 맞는 그림은 걸러 냄). 내려받은 그림은 사용자 화면에 자동으로 보인다. "~ 이미지/사진 찾아줘" 는 사이트 링크를 주지 말고 이것을 써라. 답에는 각 그림의 desc 와 출처 [제목](source) 를 적고, 그림 파일 경로·![]() 는 적지 마라
 - remember(fact) -> 사용자에 대해 계속 기억할 사실 저장 (다음 대화부터 자동 반영). 사용자가 "기억해"라고 하거나 이름·선호·환경처럼 계속 쓸 정보를 알려 주면 써라
 - 웹페이지·게임·계산기 화면 등 브라우저에서 보는 결과물을 원하면 CSS·JS 를 모두 넣은 단일 .html 파일로 저장하라 (외부 파일·CDN 없이) — 사용자 화면 오른쪽 미리보기 창에서 바로 실행된다

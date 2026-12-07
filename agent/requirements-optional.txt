@@ -1,0 +1,5 @@
+# 선택 설치 — 없어도 에이전트는 표준 라이브러리만으로 돈다
+# SearXNG 가 없을 때 웹·이미지 검색 (DuckDuckGo 등)
+ddgs
+# JS 로 그리는 페이지·urllib 이 막힌 페이지 읽기 (설치 후: python -m playwright install chromium)
+playwright

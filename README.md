@@ -261,5 +261,6 @@ SETUP.md               설치 명령 모음
 
 - 명령줄로 `codeact_agent.py` 를 직접 실행하면 기본 Ollama 주소가 개발자의 다른 PC(tailscale)로 되어 있습니다. 새 PC 에서는 `OLLAMA_HOST`·`AGENT_MODEL` 을 지정하세요. 웹 UI 는 상관없습니다.
 - SearXNG 는 다른 검색엔진의 결과를 모으므로, 요약이 예전 것이거나 엉뚱한 이미지가 섞일 수 있습니다.
+- SearXNG(Docker) 가 없으면 웹·이미지 검색은 DuckDuckGo(`ddgs`)로, JS 페이지 읽기는 Playwright 로 대신합니다: `pip install -r agent/requirements-optional.txt` 후 `python -m playwright install chromium`. 둘 다 선택 설치이며 결과가 SearXNG 와 다를 수 있습니다.
 - 로컬 30B 모델은 간단한 작업도 가끔 단계를 반복합니다. 반복 감지·자동 종료가 있지만 완벽하지 않습니다.
 - 큰 실제 저장소(수백 파일) 수정은 아직 약합니다.
