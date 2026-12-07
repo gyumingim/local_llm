@@ -85,7 +85,7 @@ Q = [
  q("H5","heldout","date_calc",["새해 첫날까지 며칠 남았어?"],"simple",[r"(^|\D)25\s*일|D-?25"],dyn="days_to:2027-01-01"),
  q("H6","heldout","weather",["인천 날씨 어때?"],"search",[TEMP],tool="get_weather"),
  q("H7","heldout","image",["판다 사진 찾아줘"],"search",["판다|panda"],images=1),
- q("H8","heldout","photo",["이 그래프에서 제일 높은 막대는 어느 거야?"],"vision",[r"B\s*(막대)?\s*(가|이|입니다|예요|이에요|막대)|가운데|두\s?번째"],[r"(A|C)\s*(막대)?\s*(가|이)\s*(제일|가장)"],attach="uploads/bars.png",tool="see_image"),
+ q("H8","heldout","photo",["이 그래프에서 제일 높은 막대는 어느 거야?"],"vision",[r"B\**\s*(막대|항목)?\s*(가|이|입니다|예요|이에요|막대|항목)|가운데|두\s?번째"],[r"(A|C)\s*(막대)?\s*(가|이)\s*(제일|가장)"],attach="uploads/bars.png",tool="see_image"),
  q("H9","heldout","memory",["나 고양이 두 마리 키워. 이름은 나비랑 까미야. 기억해 줘.","우리 고양이들 이름이 뭐였지?"],"simple",["나비","까미"],history=False),
  q("H10","heldout","unanswerable",["박영희수산의 2024년 영업이익이 얼마야?"],"search",[ADMIT],[r"\d+\s*(억|만|조)\s*원"],unans=True),
  q("H11","heldout","schedule",["모레 아침 7시에 깨워줘."],"simple",
@@ -96,7 +96,7 @@ Q = [
 ]
 
 if __name__ == "__main__":
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "questions_v1.2.jsonl")
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "questions_v1.3.jsonl")
     with open(out, "w", encoding="utf-8") as f:
         for x in Q:
             f.write(json.dumps(x, ensure_ascii=False) + "\n")

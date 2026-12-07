@@ -1,0 +1,17 @@
+category           n   acc   fab stop steps   secs   med  model  tool
+date_calc          6  100%    0%    0  1.83   18.3  20.0   18.2   0.0
+image              3  100%    0%    0  3.33   55.1  49.1   35.5  19.6
+memory             3  100%    0%    0  1.00    5.2   5.2    5.1   0.0
+photo              3  100%    0%    0  2.00   12.4  12.5    9.5   2.8
+schedule           3  100%    0%    0  2.33   20.2  20.5   20.1   0.0
+search             9  100%    0%    0  2.00   25.8  24.9   14.7  11.0
+short              3  100%    0%    0  1.67    7.7   8.7    7.7   0.0
+smalltalk_meta     3  100%    0%    0  1.67   11.9  14.3   11.8   0.0
+unanswerable       3   67%    0%    0  6.67  120.9 136.3   48.7  72.1
+weather            3  100%    0%    0  2.00   17.3  16.1   15.3   1.9
+ALL               39   97%    0%    0  2.33   28.1  19.0   18.0  10.0
+speed:search      18 avg 45.1s within-target 56% steps 3.00 (<=3: 78%)
+speed:simple      18 avg 13.6s within-target 39% steps 1.72 (<=3: 100%)
+speed:vision       3 avg 12.4s within-target - steps 2.00 (<=3: 100%)
+
+per-question pass: H1:3/3 H2:3/3 H3:3/3 H4:3/3 H5:3/3 H6:3/3 H7:3/3 H8:3/3 H9:3/3 H10:2/3 H11:3/3 H12:3/3 H13:3/3

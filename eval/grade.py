@@ -132,7 +132,7 @@ def table(rows):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("results", nargs="+")
-    ap.add_argument("--q", default=os.path.join(HERE, "questions_v1.2.jsonl"))
+    ap.add_argument("--q", default=os.path.join(HERE, "questions_v1.3.jsonl"))
     ap.add_argument("--manual", default=os.path.join(HERE, "manual.jsonl"))
     ap.add_argument("--json")
     ap.add_argument("--fails", action="store_true", help="실패한 실행의 답을 보여 줌 (held-out 에는 쓰지 말 것)")
