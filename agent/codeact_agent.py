@@ -402,7 +402,7 @@ Thought: <번호 매긴 단계로 추론하라 — 예: "1) grep_code로 X 확�
 <code to run>
 ```
 Rules:
-- 계산·날짜·나이·D-day·단위 변환·날씨처럼 코드가 구한 값만으로 답이 정해지면, print 하지 말고 코드 마지막 줄에서 final_answer(f"<완성된 답 문장>") 를 불러라 — 그 코드 한 번으로 답이 끝난다 (다음 단계 불필요, 훨씬 빠름). 답에 넣는 값은 반드시 {변수} 로 넣고, 아직 보지 않은 값을 글로 짐작해 쓰지 마라. 아래 Example 2 참고
+- 계산·날짜·나이·D-day·단위 변환처럼 파이썬 계산만으로 답이 정해지면, print 하지 말고 코드 마지막 줄에서 final_answer(f"<완성된 답 문장>") 를 불러라 — 그 코드 한 번으로 답이 끝난다 (다음 단계 불필요, 훨씬 빠름). 답에 넣는 값은 반드시 {변수} 로 넣고, 아직 보지 않은 값을 글로 짐작해 쓰지 마라. 아래 Example 2 참고. get_weather·web_search·see_image·ocr·read_file 같은 도구를 부르는 코드에서는 쓰지 마라 (결과를 먼저 봐야 한다 — 써도 무시된다)
 - For a complex/multi-part task, FIRST write a short numbered PLAN (2-4 steps) in your Thought, then execute ONE step per turn. Don't cram multiple file operations into one block.
 - The code runs in a PERSISTENT python session, current directory = workspace. 파일 경로는 현재 폴더 기준으로 써라 (예: 'images/x.jpg', 'uploads/x.png') — 앞에 'workspace/' 를 붙이면 없는 경로다.
 - Create or edit files with open(path, 'w'); read with open(path).read().
@@ -448,9 +448,9 @@ Helpers already available (call directly, no import needed):
 - grep_code(pattern) -> regex로 워크스페이스 전체 검색 (파일:줄:내용). 코드·함수·라이브러리 사용처를 찾는 최우선 도구. 예: grep_code("def eval_expr"), grep_code("import ").
 - search_codebase(query) -> 의미 기반 검색(보조). grep_code로 안 나올 때만.
 - final_answer(text) -> 답을 바로 끝냄 (다음 단계 없이 text 가 사용자에게 가는 답이 된다). 코드가 구한 값만으로 답을 쓸 수 있으면
-  (계산, 날짜·나이·D-day, 단위·환율 변환, get_weather 처럼 가져온 값을 f-string 으로 정리) print 하고 다음 단계에 FINAL 을 쓰지 말고
+  (계산, 날짜·나이·D-day, 단위 변환) print 하고 다음 단계에 FINAL 을 쓰지 말고
   같은 코드 블록 끝에서 final_answer(f"... {result} ...") 를 불러라. 예: from datetime import date; d=(date(2027,1,1)-date.today()).days; final_answer(f"새해까지 {d}일 남았습니다.")
-  쓰지 말 것: 결과를 먼저 읽고 판단해야 할 때 (web_search·fetch_url·image_search 결과, see_image·ocr 로 읽은 글·문제, 파일 내용, 코드 작성·테스트) — 그때는 print 하고, 결과를 본 다음 단계에서 코드 없이 FINAL
+  쓰지 말 것: 결과를 먼저 읽고 판단해야 할 때 (get_weather·web_search·fetch_url·image_search 결과, see_image·ocr 로 읽은 글·문제, 파일 내용, 코드 작성·테스트) — 그때는 print 하고, 결과를 본 다음 단계에서 코드 없이 FINAL
 When the task is DONE and verified — OR when the user is just chatting/greeting/asking a question with NO coding task — respond with NO code block:
 Thought: done
 FINAL: <Write the actual, complete answer to the user in THEIR language (Korean if they wrote Korean). For a coding task: clearly summarize what you did and the result. For chat/greeting/questions: answer naturally, warmly and helpfully — NOT a terse one-liner like "Ready for tasks".>
@@ -608,6 +608,10 @@ def _final_answer(text=""):
     if box is not None:
         box["final"] = "" if text is None else (text if isinstance(text, str) else repr(text))  # None = 빈 답 → 무시하고 루프 계속
     raise _FinalAnswer()
+
+
+# final_answer 를 같은 코드에서 쓰면 안 되는 도구 (바깥 자료·파일·그림을 읽음 → 결과를 먼저 봐야 함)
+_FA_TOOLS = re.compile(r"\b(get_weather|web_search|fetch_url|image_search|see_image|ocr|read_file|grep_code|search_codebase|run_py|use_skill)\s*\(")
 
 
 def execute(code, ns, timeout=25):
@@ -840,13 +844,20 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
         print(f"[Observation] {obs[:800]}")
         if fa is not None:
             fa = fa.strip()
-            if fa and not is_failure(fa) and not re.search(r"(?i)\b\w+ error:", fa):
+            # 같은 코드에서 자료를 가져오는 도구를 불렀으면 = 결과 모양·값을 보기 전에 쓴 답 (평가: 날씨 dict 를 짐작해
+            # "내일 비 없음" 이라고 틀린 답, dict 를 그대로 붙인 답) → 받지 않고 다음 단계에서 결과를 보고 FINAL 하게 함
+            blind = _FA_TOOLS.search(code)
+            if blind:
+                obs += (f"\n(final_answer was NOT accepted: this code called {blind.group(1)}() and wrote the answer before "
+                        "seeing its result. If the result is not shown above, print it; then answer with FINAL.)")
+            elif fa and not is_failure(fa) and not re.search(r"(?i)\b\w+ error:", fa):
                 # 코드가 구한 값으로 답을 다 썼음 → 같은 값을 다시 옮겨 적는 다음 모델 호출(약 5~10초) 없이 끝냄
                 emit({"t": "final", "d": fa})  # 화면: 답 말풍선에 바로
                 print("FINAL: " + fa.replace("\n", " "))
                 return fa
-            obs += ("\n(final_answer was ignored: its text is empty or contains an error. "
-                    "Check the values above, then fix the code or answer with FINAL.)")
+            else:
+                obs += ("\n(final_answer was ignored: its text is empty or contains an error. "
+                        "Check the values above, then fix the code or answer with FINAL.)")
         if is_failure(obs):
             fail_streak += 1
             if fail_streak >= 6:  # 무한 반복 방지 (no-progress 조기 종료) → 지금까지 결과로 마무리
