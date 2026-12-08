@@ -724,6 +724,70 @@ def finalize(messages, fallback):
     return ans
 
 
+# ── 빠른 길: 날씨·검색 질문은 코드가 자료를 먼저 가져오고 모델은 한 번만 불러 답을 쓰게 함 (단계 루프 생략).
+# 애매하거나(사진·첨부·계산·파일) 자료를 못 가져오면 None → 기존 단계 루프로 넘어감. AGENT_FAST=0 으로 끔.
+_CITY = {"서울": "Seoul", "부산": "Busan", "대구": "Daegu", "인천": "Incheon", "광주": "Gwangju", "대전": "Daejeon", "울산": "Ulsan",
+         "세종": "Sejong", "수원": "Suwon", "성남": "Seongnam", "고양": "Goyang", "용인": "Yongin", "창원": "Changwon", "청주": "Cheongju",
+         "전주": "Jeonju", "천안": "Cheonan", "포항": "Pohang", "제주": "Jeju", "강릉": "Gangneung", "춘천": "Chuncheon", "원주": "Wonju",
+         "구미": "Gumi", "김해": "Gimhae", "경주": "Gyeongju", "여수": "Yeosu", "목포": "Mokpo", "순천": "Suncheon", "안동": "Andong",
+         "진주": "Jinju", "속초": "Sokcho", "도쿄": "Tokyo", "오사카": "Osaka", "후쿠오카": "Fukuoka", "베이징": "Beijing",
+         "상하이": "Shanghai", "뉴욕": "New York", "런던": "London", "파리": "Paris", "방콕": "Bangkok", "다낭": "Da Nang",
+         "하노이": "Hanoi", "타이베이": "Taipei", "홍콩": "Hong Kong", "싱가포르": "Singapore", "시드니": "Sydney", "LA": "Los Angeles"}
+_SKIP = re.compile(r"사진|이미지|그림|짤|첨부|파일|코드|OCR|문제 ?풀|기억해|remember|\.py\b|\.pdf\b")
+_WEATHER = re.compile(r"날씨|기온|온도|우산|미세먼지|비 ?(와|올|오|내)|눈 ?(와|올|오|내)|weather", re.I)
+_SEARCH = re.compile(r"최신|요즘|최근|현재|지금|오늘|어제|이번 ?주|올해|뉴스|소식|가격|시세|주가|환율|누구|대통령|총리|대표|버전|출시|"
+                     r"발표|몇 ?살|나이|결과|순위|우승|일정|언제|어디서|얼마|latest|news|price|who is", re.I)
+_CALC = re.compile(r"며칠|D-?day|일 ?(뒤|후|전)|요일|남았|계산|더하|빼|곱|나누|[0-9]\s*[-+*/×÷]\s*[0-9]|단위|변환|환산", re.I)
+
+
+def _fast_path(task, ctx):
+    if os.environ.get("AGENT_FAST", "1") == "0" or os.environ.get("AGENT_ATTACH", "").strip() or _SKIP.search(task):
+        return None
+    if _WEATHER.search(task):
+        city = next((en for ko, en in _CITY.items() if ko in task), None)
+        if city is None:
+            m = re.search(r"([가-힣A-Za-z]{2,10}?)(?:의|에|은|는)?\s*(?:오늘|내일|모레|지금|현재)?\s*날씨", task)
+            city = m.group(1) if m and m.group(1) not in ("오늘", "내일", "모레", "지금", "현재", "요즘") else "Seoul"
+        data = _get_weather(city)
+        if isinstance(data, str):  # weather error → 단계 루프에서 다시
+            return None
+        src = "[날씨 자료 — Open-Meteo]\n" + json.dumps(data, ensure_ascii=False, indent=1)
+    elif _SEARCH.search(task) and not _CALC.search(task):
+        res = _web_search(task, k=5)
+        if isinstance(res, str) or not res:
+            return None
+        src = "[검색 결과]\n" + "\n".join(f"- {r['title']} ({r['url']}): {r['content']}" for r in res)
+        import threading
+        page = {}
+        top = next((r["url"] for r in res if r.get("url") and not _SERP.match(r["url"])), None)
+        if top:  # 맨 위 페이지 본문 조금 (느리면 스니펫만으로)
+            th = threading.Thread(target=lambda: page.update(t=_fetch_url(top, 2500)), daemon=True)
+            th.start()
+            th.join(8)
+            t = page.get("t")
+            if isinstance(t, str) and not t.startswith("fetch error"):
+                src += f"\n\n[맨 위 페이지 본문 일부 — {top}]\n{t}"
+    else:
+        return None
+    emit({"t": "step", "n": 1})
+    emit({"t": "finalizing"})  # 화면: 이 다음 토큰은 곧바로 답 말풍선으로
+    prompt = (f"{ctx}{src}\n\n사용자 질문: {task}\n\n"
+              "위 자료만 근거로 한국어로 짧고 정확하게 답하라. 자료에 없는 내용은 지어내지 말고 '확인하지 못했다'고 말하라. "
+              "검색 자료를 썼으면 끝에 출처를 [제목](주소) 로 1~2개 적어라. 코드·Thought·계획은 쓰지 마라.")
+    try:
+        out = call_ollama([{"role": "system", "content": "너는 개인 비서다. 주어진 자료로 사용자 질문에 바로 답한다."},
+                           {"role": "user", "content": prompt}])
+    except Exception:
+        return None
+    ans = (out.split("FINAL:")[-1] if "FINAL:" in out else out).strip()
+    ans = re.sub(r"(?is)^\s*thought:\s*", "", ans).strip()
+    if not ans or "```" in ans:
+        return None
+    print(f"\n--- Step 1 (fast) ---\n{src[:500]}")
+    print("FINAL: " + ans.replace("\n", " "))
+    return ans
+
+
 def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계 상한(무한루프 방지). 연속실패 6회면 별도 중단
     os.chdir(WORKSPACE)  # 파일 작업을 workspace로 격리
     if WORKSPACE not in sys.path:
@@ -765,6 +829,9 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
     _now = _time.localtime()
     _date_block = (f"[지금] {_time.strftime('%Y-%m-%d', _now)} ({'월화수목금토일'[_now.tm_wday]}요일) {_time.strftime('%H:%M', _now)}. "
                    "너의 학습 지식은 이 날짜보다 오래됐다. 최근 일·현직자·최신 버전·가격은 검색 결과를 믿고, 기억과 다르다고 검색 결과를 버리지 마라.\n\n")
+    fast = _fast_path(task, f"{_date_block}{_ins_block}{_mem_block}{_hist_block}")
+    if fast:
+        return fast
     messages = [{"role": "system", "content": SYSTEM},
                 {"role": "user", "content": f"{_date_block}{_ins_block}{_mem_block}{_hist_block}{_img_block}{_att_block}Task: {task}{_hint}{_pmap}"}]
     recent = []
