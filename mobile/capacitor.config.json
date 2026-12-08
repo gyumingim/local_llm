@@ -1,0 +1,19 @@
+{
+  "appId": "com.personal.assistant",
+  "appName": "비서",
+  "webDir": "www",
+  "server": {
+    "url": "https://imaginaldisk.tailf5bb68.ts.net",
+    "cleartext": false,
+    "allowNavigation": ["imaginaldisk.tailf5bb68.ts.net"]
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_icon_config_sample",
+      "iconColor": "#488AFF"
+    }
+  }
+}
