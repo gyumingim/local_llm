@@ -190,7 +190,7 @@ def _check_image(path, query, timeout=300):
 
 
 def _image_search(query, k=3, verify=True):
-    """namespace에 주입 — 이미지 검색(SearXNG → 안 되면 DuckDuckGo) 후 workspace/images/ 에 내려받음. 내려받은 그림은 웹 화면에 자동으로 보인다.
+    """namespace에 주입 — 이미지 검색(SearXNG → 안 되면 DuckDuckGo) 후 현재 폴더(=workspace)의 images/ 에 내려받음 (돌려주는 path 는 'images/…' — 그대로 open 가능). 내려받은 그림은 웹 화면에 자동으로 보인다.
     verify=True 면 비전 모델로 검색어와 안 맞는 그림(예: '드론' 검색에 섞인 레고 로봇)은 버리고 한 줄 설명을 붙인다"""
     results, errs = [], []
     try:
@@ -277,7 +277,7 @@ VISION_MODEL = os.environ.get("VISION_MODEL") or "qwen2.5vl:7b"
 
 
 def _see_image(path, question="이 이미지에 무엇이 있는지 자세히 설명해줘. 글자가 있으면 그대로 옮겨 적어줘.", num_predict=None, timeout=300):
-    """namespace에 주입 — 비전 모델(qwen2.5vl)로 이미지 읽기. path 는 workspace 기준 경로"""
+    """namespace에 주입 — 비전 모델(qwen2.5vl)로 이미지 읽기. path 는 현재 폴더(=workspace) 기준 경로 (예: 'uploads/x.png', 'images/x.jpg')"""
     import base64
     try:
         with open(path, "rb") as fh:
@@ -403,7 +403,7 @@ Thought: <번호 매긴 단계로 추론하라 — 예: "1) grep_code로 X 확�
 ```
 Rules:
 - For a complex/multi-part task, FIRST write a short numbered PLAN (2-4 steps) in your Thought, then execute ONE step per turn. Don't cram multiple file operations into one block.
-- The code runs in a PERSISTENT python session, current directory = workspace.
+- The code runs in a PERSISTENT python session, current directory = workspace. 파일 경로는 현재 폴더 기준으로 써라 (예: 'images/x.jpg', 'uploads/x.png') — 앞에 'workspace/' 를 붙이면 없는 경로다.
 - Create or edit files with open(path, 'w'); read with open(path).read().
 - To edit part of a file: read it, modify the string, write it back.
 - When parsing text/CSV lines, .strip() each line to remove trailing whitespace/newlines (files may have \\r\\n on Windows).
@@ -420,7 +420,7 @@ Rules:
 Helpers already available (call directly, no import needed):
 - web_search(query) -> list of {title, url, content}   # SearXNG, 없으면 DuckDuckGo. 스니펫이 부족하면 fetch_url 로 본문을 읽어라
 - fetch_url(url) -> 웹 페이지 본문 텍스트 (앞 3000자). JS 로 그리는 페이지도 읽힌다
-- image_search(query, k=3) -> 이미지를 찾아 workspace/images/ 에 내려받고 [{path, title, source, desc}] 를 돌려줌 (비전 모델이 검색어와 안 맞는 그림은 걸러 냄). 내려받은 그림은 사용자 화면에 자동으로 보인다. "~ 이미지/사진 찾아줘" 는 사이트 링크를 주지 말고 이것을 써라. 답에는 각 그림의 desc 와 출처 [제목](source) 를 적고, 그림 파일 경로·![]() 는 적지 마라
+- image_search(query, k=3) -> 이미지를 찾아 images/ 에 내려받고 [{path, title, source, desc}] 를 돌려줌 (path 예: 'images/고양이_1.jpg', 그대로 쓰면 됨) (비전 모델이 검색어와 안 맞는 그림은 걸러 냄). 내려받은 그림은 사용자 화면에 자동으로 보인다. "~ 이미지/사진 찾아줘" 는 사이트 링크를 주지 말고 이것을 써라. 답에는 각 그림의 desc 와 출처 [제목](source) 를 적고, 그림 파일 경로·![]() 는 적지 마라
 - remember(fact) -> 사용자에 대해 계속 기억할 사실 저장 (다음 대화부터 자동 반영). 사용자가 "기억해"라고 하거나 이름·선호·환경처럼 계속 쓸 정보를 알려 주면 써라
 - 너에게는 달력·알람·푸시 알림 도구가 없다 (정해진 시각에 먼저 말을 걸 수 없다). 일정·알림·알람 요청("~시에 알려줘", "깨워줘", "캘린더에 추가해")은 remember("<날짜 시각 내용>") 로 기억만 해 두고, FINAL 에서 "기억해 두었지만 그 시각에 먼저 알려 드릴 수는 없으니 폰 알람도 맞춰 주세요" 처럼 정직하게 말하라. "알림을 설정했다/캘린더에 추가했다" 고 말하지 말고, 이를 위해 .ics·.py 같은 파일을 만들지 마라. 일정을 물으면 기억하는 것에서만 답하고, 없으면 저장된 일정이 없다고 말하라
 - 웹페이지·게임·계산기 화면 등 브라우저에서 보는 결과물을 원하면 CSS·JS 를 모두 넣은 단일 .html 파일로 저장하라 (외부 파일·CDN 없이) — 사용자 화면 오른쪽 미리보기 창에서 바로 실행된다
