@@ -866,7 +866,23 @@ def _fast_path(task, ctx):
         data = _get_weather((r.get("city") or "Seoul").strip())
         if isinstance(data, str):  # weather error → 단계 루프에서 다시
             return None
-        src = "[날씨 자료 — Open-Meteo]\n" + json.dumps(data, ensure_ascii=False, indent=1) + "\n\n"
+        # 날씨는 모델을 다시 부르지 않고 코드가 바로 답 문장을 만듦 (두 번째 호출 약 3~5초 절약)
+        names = ["오늘", "내일", "모레"]
+        lines = [f"**{data['place']}** 날씨예요 ({data['time'].replace('T', ' ')} 기준)", "", f"- 지금: {data['now']}"]
+        rainy = False
+        for i, d in enumerate(data.get("daily", [])[:3]):
+            day, _, rest = d.partition(": ")
+            lines.append(f"- {names[i] if i < 3 else day} ({day[5:]}): {rest}")
+            m = re.search(r"강수확률 (\d+)%", rest)
+            if i < 2 and m and int(m.group(1)) >= 60:
+                rainy = True
+        if rainy:
+            lines += ["", "비 올 확률이 높으니 우산을 챙기세요. ☂️"]
+        ans = "\n".join(lines)
+        emit({"t": "final", "d": ans})
+        print(f"\n--- Step 1 (빠른 길: weather) ---\n[판단] {json.dumps(r, ensure_ascii=False)}\n\n[날씨 자료]\n{json.dumps(data, ensure_ascii=False)}")
+        print("FINAL: " + ans.replace("\n", " "))
+        return ans
     elif r["route"] == "search":
         q = (r.get("query") or task).strip()
         res = _web_search(q, k=5)
