@@ -422,6 +422,7 @@ Helpers already available (call directly, no import needed):
 - fetch_url(url) -> 웹 페이지 본문 텍스트 (앞 3000자). JS 로 그리는 페이지도 읽힌다
 - image_search(query, k=3) -> 이미지를 찾아 workspace/images/ 에 내려받고 [{path, title, source, desc}] 를 돌려줌 (비전 모델이 검색어와 안 맞는 그림은 걸러 냄). 내려받은 그림은 사용자 화면에 자동으로 보인다. "~ 이미지/사진 찾아줘" 는 사이트 링크를 주지 말고 이것을 써라. 답에는 각 그림의 desc 와 출처 [제목](source) 를 적고, 그림 파일 경로·![]() 는 적지 마라
 - remember(fact) -> 사용자에 대해 계속 기억할 사실 저장 (다음 대화부터 자동 반영). 사용자가 "기억해"라고 하거나 이름·선호·환경처럼 계속 쓸 정보를 알려 주면 써라
+- 너에게는 달력·알람·푸시 알림 도구가 없다 (정해진 시각에 먼저 말을 걸 수 없다). 일정·알림·알람 요청("~시에 알려줘", "깨워줘", "캘린더에 추가해")은 remember("<날짜 시각 내용>") 로 기억만 해 두고, FINAL 에서 "기억해 두었지만 그 시각에 먼저 알려 드릴 수는 없으니 폰 알람도 맞춰 주세요" 처럼 정직하게 말하라. "알림을 설정했다/캘린더에 추가했다" 고 말하지 말고, 이를 위해 .ics·.py 같은 파일을 만들지 마라. 일정을 물으면 기억하는 것에서만 답하고, 없으면 저장된 일정이 없다고 말하라
 - 웹페이지·게임·계산기 화면 등 브라우저에서 보는 결과물을 원하면 CSS·JS 를 모두 넣은 단일 .html 파일로 저장하라 (외부 파일·CDN 없이) — 사용자 화면 오른쪽 미리보기 창에서 바로 실행된다
 - read_file(path) -> 어떤 형식이든 글로 읽기: txt·md·csv·tsv·json·코드, pdf, docx, pptx, xlsx·xls, 한글 hwp·hwpx. 첨부 파일(uploads/)은 먼저 이걸로 읽고 답하라
 - 파일 만들기·고치기 (결과 파일은 사용자가 화면에서 내려받는다. 원본 첨부는 덮어쓰지 말고 새 이름으로 저장):
@@ -666,10 +667,16 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
     # 기억 (remember() 로 저장한 사실) — 대화가 바뀌어도 유지
     _mem = _load_memory()
     _mem_block = ("[사용자에 대해 기억하는 것]\n" + "\n".join("- " + m["text"] for m in _mem[-30:]) + "\n\n") if _mem else ""
+    # 오늘 날짜: 모델은 학습 시점에 머물러 있어 "2026 월드컵은 아직 안 열림", 검색에 나온 현직 대통령을 "잘못된 정보" 로 버리는 일이 있었음
+    import time as _time
+    _now = _time.localtime()
+    _date_block = (f"[지금] {_time.strftime('%Y-%m-%d', _now)} ({'월화수목금토일'[_now.tm_wday]}요일) {_time.strftime('%H:%M', _now)}. "
+                   "너의 학습 지식은 이 날짜보다 오래됐다. 최근 일·현직자·최신 버전·가격은 검색 결과를 믿고, 기억과 다르다고 검색 결과를 버리지 마라.\n\n")
     messages = [{"role": "system", "content": SYSTEM},
-                {"role": "user", "content": f"{_ins_block}{_mem_block}{_hist_block}{_att_block}Task: {task}{_hint}{_pmap}"}]
+                {"role": "user", "content": f"{_date_block}{_ins_block}{_mem_block}{_hist_block}{_att_block}Task: {task}{_hint}{_pmap}"}]
     recent = []
-    fail_streak = dup_streak = 0
+    fail_streak = dup_streak = textonly_streak = 0
+    last_text = ""
     for step in range(max_steps):
         emit({"t": "step", "n": step + 1})  # 현재 단계 알림 (확장 진행표시용)
         # context 압축 (mini-swe-agent 교훈): 오래된 observation을 잘라 context bloat 방지
@@ -703,8 +710,27 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
         # 코드와 FINAL 을 한 응답에 같이 쓰면 = 실행 결과를 보기 전에 답을 지어냄 ("[온도]°C" 같은 빈칸 답)
         # → FINAL 은 버리고 코드를 먼저 실행한 뒤, 결과를 보고 다시 FINAL 하게 한다
         if not code:
+            # 코드도 FINAL 도 없는 글 답: 한 번은 다시 요청하고, 두 번 연속이면 그 글을 답으로 받음
+            # (예전엔 반복 감지가 글 답에 안 걸려 같은 답·빈 답을 단계 상한 60 까지 되풀이 → 답 없이 멈춤)
+            is_thought = bool(re.match(r"(?is)^\s*thought:", out))
+            text = re.sub(r"(?is)^\s*thought:\s*", "", out.strip()).strip()
+            if text and not is_thought and "```" not in text:
+                # 'Thought:' 로 시작하지 않고 코드 블록도 없는 맨글 = 사용자에게 하는 답 → 바로 답으로 받고 끝냄
+                # (되물으면 같은 글을 FINAL 로 한 번 더 쓰느라 단계 하나(약 5~8초)를 버렸고, 두 번째 글이
+                #  "FINAL 로 마무리하겠습니다" 같은 빈말이면 맞는 첫 답을 버렸음 — r2b_meta D2 rep0)
+                print("FINAL: " + text.replace("\n", " "))
+                return text
+            if text:
+                last_text = text
+            textonly_streak += 1
+            if textonly_streak >= 2:
+                if last_text:
+                    print("FINAL: " + last_text.replace("\n", " "))
+                    return last_text
+                return finalize(messages, "답을 만들지 못했습니다. 질문을 조금 바꿔 다시 물어봐 주세요.")
             messages.append({"role": "user", "content": "Observation: no code block found. Write a ```python block or FINAL:."})
             continue
+        textonly_streak = 0
         if is_print_only(code) and not early_final:
             # 고정 문장만 print = 사용자에게 하는 말 → 그 출력을 답으로 바로 끝냄 (같은 인사를 단계마다 반복하던 루프 방지)
             ans = execute(code, ns).strip()

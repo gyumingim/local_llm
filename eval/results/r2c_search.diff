@@ -1,0 +1,58 @@
+diff --git a/agent/codeact_agent.py b/agent/codeact_agent.py
+index c7ef111..7050cbc 100644
+--- a/agent/codeact_agent.py
++++ b/agent/codeact_agent.py
+@@ -65,27 +65,43 @@ def _ddgs(kind, query, k):
+ 
+ 
+ def _web_search(query, k=3):
+-    """namespace에 주입 — 에이전트가 코드에서 web_search(...) 호출 (SearXNG 로컬 → 안 되면 DuckDuckGo)"""
+-    res, errs = [], []
++    """namespace에 주입 — 에이전트가 코드에서 web_search(...) 호출 (SearXNG 로컬 → 안 되면 DuckDuckGo).
++    검색 전체에 시간 예산(WEB_SEARCH_BUDGET, 기본 12초): 넘으면 그때까지 찾은 결과, 없으면 분명한 오류를 돌려줌
++    (예전엔 ddgs 가 느리면 코드 실행 제한 25초에 걸려 "execution timed out" → 모델이 빈 답·'검색 도구가 작동하지 않습니다' 로 끝냄)"""
++    budget = float(os.environ.get("WEB_SEARCH_BUDGET", "12"))
++    box = {"res": [], "errs": [], "done": False}
++    t = threading.Thread(target=_web_search_inner, args=(query, k, box), daemon=True)
++    t.start()
++    t.join(budget)
++    res, errs = box["res"], box["errs"]
++    if not box["done"] and not res:
++        return (f"search error: 검색이 {budget:.0f}초 안에 끝나지 않음 (시간 초과). 검색어를 바꿔 한 번만 더 해 보고, "
++                "그래도 안 되면 찾지 못했다고 정직하게 답하라")
++    if not res and errs:
++        return "search error: " + "; ".join(errs)
++    emit({"t": "sources", "items": [{"title": r["title"], "url": r["url"]} for r in res if r["url"]]})  # 화면의 출처 카드
++    return res
++
++
++def _web_search_inner(query, k, box):
++    """실제 검색 (스레드에서 실행). 결과·오류를 box 에 채움"""
++    res, errs = box["res"], box["errs"]
+     try:
+-        res = [{"title": x.get("title"), "url": x.get("url"), "content": (x.get("content") or "")[:200]}
+-               for x in _searxng({"q": query})[:k]]
++        res.extend({"title": x.get("title"), "url": x.get("url"), "content": (x.get("content") or "")[:200]}
++                   for x in _searxng({"q": query})[:k])
+         _debug(f"web_search: searxng {len(res)}")
+     except Exception as e:
+         errs.append(f"searxng: {e}")
+     if not res:
+         try:
+-            res = [{"title": x.get("title"), "url": x.get("href"), "content": (x.get("body") or "")[:200]}
+-                   for x in _ddgs("text", query, k)[:k]]
++            res.extend({"title": x.get("title"), "url": x.get("href"), "content": (x.get("body") or "")[:200]}
++                       for x in _ddgs("text", query, k)[:k])
+             _debug(f"web_search: ddgs {len(res)}")
+         except ImportError:
+             errs.append(f"ddgs 미설치 ({_PIP_DDGS})")
+         except Exception as e:
+             errs.append(f"ddgs: {e}")
+-    if not res and errs:
+-        return "search error: " + "; ".join(errs)
+-    emit({"t": "sources", "items": [{"title": r["title"], "url": r["url"]} for r in res if r["url"]]})  # 화면의 출처 카드
+-    return res
++    box["done"] = True
+ 
+ 
+ _SERP = re.compile(r"(?i)^https?://([^/]*\.)?(google\.[^/]+/search|bing\.com/search|duckduckgo\.com|search\.naver\.com|search\.daum\.net|search\.yahoo\.com)")
