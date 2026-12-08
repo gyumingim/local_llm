@@ -402,6 +402,7 @@ Thought: <번호 매긴 단계로 추론하라 — 예: "1) grep_code로 X 확�
 <code to run>
 ```
 Rules:
+- 계산·날짜·나이·D-day·단위 변환·날씨처럼 코드가 구한 값만으로 답이 정해지면, print 하지 말고 코드 마지막 줄에서 final_answer(f"<완성된 답 문장>") 를 불러라 — 그 코드 한 번으로 답이 끝난다 (다음 단계 불필요, 훨씬 빠름). 답에 넣는 값은 반드시 {변수} 로 넣고, 아직 보지 않은 값을 글로 짐작해 쓰지 마라. 아래 Example 2 참고
 - For a complex/multi-part task, FIRST write a short numbered PLAN (2-4 steps) in your Thought, then execute ONE step per turn. Don't cram multiple file operations into one block.
 - The code runs in a PERSISTENT python session, current directory = workspace. 파일 경로는 현재 폴더 기준으로 써라 (예: 'images/x.jpg', 'uploads/x.png') — 앞에 'workspace/' 를 붙이면 없는 경로다.
 - Create or edit files with open(path, 'w'); read with open(path).read().
@@ -449,7 +450,7 @@ Helpers already available (call directly, no import needed):
 - final_answer(text) -> 답을 바로 끝냄 (다음 단계 없이 text 가 사용자에게 가는 답이 된다). 코드가 구한 값만으로 답을 쓸 수 있으면
   (계산, 날짜·나이·D-day, 단위·환율 변환, get_weather 처럼 가져온 값을 f-string 으로 정리) print 하고 다음 단계에 FINAL 을 쓰지 말고
   같은 코드 블록 끝에서 final_answer(f"... {result} ...") 를 불러라. 예: from datetime import date; d=(date(2027,1,1)-date.today()).days; final_answer(f"새해까지 {d}일 남았습니다.")
-  쓰지 말 것: 결과를 먼저 읽고 판단해야 할 때 (web_search·fetch_url 결과, see_image·ocr 로 읽은 글·문제, 파일 내용, 코드 작성·테스트) — 그때는 print 하고 다음 단계에서 FINAL
+  쓰지 말 것: 결과를 먼저 읽고 판단해야 할 때 (web_search·fetch_url·image_search 결과, see_image·ocr 로 읽은 글·문제, 파일 내용, 코드 작성·테스트) — 그때는 print 하고, 결과를 본 다음 단계에서 코드 없이 FINAL
 When the task is DONE and verified — OR when the user is just chatting/greeting/asking a question with NO coding task — respond with NO code block:
 Thought: done
 FINAL: <Write the actual, complete answer to the user in THEIR language (Korean if they wrote Korean). For a coding task: clearly summarize what you did and the result. For chat/greeting/questions: answer naturally, warmly and helpfully — NOT a terse one-liner like "Ready for tasks".>
@@ -460,6 +461,16 @@ Thought: Plan: 1) read the file, 2) modify the content, 3) write it back, 4) re-
 print(open('target.py', encoding='utf-8').read())
 ```
 (next turn: write the FULL modified content back in one block, then re-read and print to confirm the change is there.)
+
+Example 2 (값만 구하면 끝나는 질문 — 한 번에 끝냄):
+Task: 1985년 11월 20일생은 지금 만 몇 살이야?
+Thought: 1) 오늘 날짜로 만 나이 계산 2) final_answer 로 바로 답
+```python
+from datetime import date
+b, t = date(1985, 11, 20), date.today()
+age = t.year - b.year - ((t.month, t.day) < (b.month, b.day))
+final_answer(f"1985년 11월 20일생은 오늘({t}) 기준 만 {age}세입니다.")
+```
 """
 
 
