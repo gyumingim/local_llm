@@ -177,7 +177,7 @@ a { color: inherit; }
   margin: 4px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--border); max-height: calc(3 * 1.5em); overflow: hidden;
   font: 12px/1.5 var(--sans); color: var(--faint); white-space: pre-wrap; word-break: break-word;
 }
-.livethink.open .livethink-body { max-height: 40vh; overflow-y: auto; }
+.livethink.open .livethink-body { max-height: none; overflow: visible; }
 
 /* 결과 그림 */
 .prose + .gallery, .prose + .file-card { margin-top: 14px; }

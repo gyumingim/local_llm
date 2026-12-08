@@ -48,7 +48,7 @@ function WorkLog({ m, running }) {
 
 // 모델이 지금 쓰는 글 (생각 토큰 + 중간 단계의 Thought·코드) — 작고 흐리게, 눌러서 펼치기. 실행 중에만 보임
 function LiveThink({ m }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);  // 기본으로 생각 전체를 펼쳐 보여 줌 (사용자 요청)
   const ref = useRef(null);
   const text = (m.think || "") + (m.think && m.draft ? "\n\n" : "") + (m.draft || "");
   useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [text, open]);

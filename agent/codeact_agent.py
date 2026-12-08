@@ -497,13 +497,16 @@ def _think_block():
     return f"[생각]\n{t}\n\n" if t else ""
 
 
-def call_ollama(messages):
+def call_ollama(messages, think=None):
     # JSON_MODE면 stream=True로 토큰을 실시간 받아 화면에 흘려보낸다 (표시 전용 — 돌려주는 값은 content 전체로 예전과 같음).
     # 이벤트: think(생각 토큰) · tok(답 토큰) — 약 50ms 씩 묶어 보냄 (토큰마다 한 줄이면 줄 수가 너무 많음), 첫 조각은 바로.
     # 도중에 끊기면 gen_reset 을 보내 화면이 이번 단계의 반쯤 쓴 글을 지우게 하고 예외를 그대로 올림 (run 의 3회 재시도)
     # keep_alive: 모델을 30분 메모리에 상주 → 매 요청마다 17GB 재로드(60초) 방지
-    body = json.dumps({"model": MODEL, "messages": messages, "stream": JSON_MODE, "keep_alive": "30m",
-                       "options": {"temperature": 0.2, "num_ctx": int(os.environ.get("AGENT_NUM_CTX", "8192"))}}).encode()
+    _b = {"model": MODEL, "messages": messages, "stream": JSON_MODE, "keep_alive": "30m",
+          "options": {"temperature": 0.2, "num_ctx": int(os.environ.get("AGENT_NUM_CTX", "8192"))}}
+    if think is not None:
+        _b["think"] = think  # 잡담·날씨처럼 생각이 필요 없는 답은 think=False 로 (ㅎㅇ 에 긴 생각을 쓰던 문제)
+    body = json.dumps(_b).encode()
     req = urllib.request.Request(OLLAMA, data=body, headers={"Content-Type": "application/json"})
     if not JSON_MODE:
         with urllib.request.urlopen(req, timeout=CALL_TIMEOUT) as r:
@@ -822,7 +825,8 @@ def _fast_path(task, ctx):
     prompt = f"{ctx}{src}사용자 질문: {task}\n\n{rule} 코드·Thought·계획은 쓰지 마라."
     try:
         out = call_ollama([{"role": "system", "content": "너는 사용자의 개인 비서다. 사용자 질문에 바로 답한다."},
-                           {"role": "user", "content": prompt}])
+                           {"role": "user", "content": prompt}],
+                          think=(r["route"] == "search"))  # 잡담·날씨는 생각 없이 바로, 검색 요약만 생각
     except Exception:
         return None
     ans = (out.split("FINAL:")[-1] if "FINAL:" in out else out).strip()
