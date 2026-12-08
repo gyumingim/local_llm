@@ -595,7 +595,7 @@ def _final_answer(text=""):
     """namespace에 주입 — 코드로 구한 값으로 답을 바로 끝냄 (smolagents 의 final_answer). 다음 모델 호출(답 되풀이 단계)을 아낌"""
     box = getattr(_FA, "result", None)
     if box is not None:
-        box["final"] = text if isinstance(text, str) else repr(text)
+        box["final"] = "" if text is None else (text if isinstance(text, str) else repr(text))  # None = 빈 답 → 무시하고 루프 계속
     raise _FinalAnswer()
 
 
@@ -614,7 +614,9 @@ def execute_ex(code, ns, timeout=25):
         hint = " To run a .py file use run_py(path) (already available, no import)." if "subprocess" in danger else ""
         return f"BLOCKED for safety: {danger} not allowed. Do file read/write within the workspace only.{hint}", None
     # 모델이 도우미 함수를 모듈처럼 import 하는 실수 (import run_py) → 그 줄만 지움 (이미 전역에 있음)
-    helpers = "|".join(k for k in ns if not k.startswith("__") and callable(ns[k]))
+    # 주입한 도우미만 (모델이 앞 단계에서 import 한 datetime 등은 빼야 "from datetime import date; ..." 한 줄이 통째로 지워지지 않음)
+    helpers = "|".join(k for k in ns if not k.startswith("__") and callable(ns[k])
+                       and getattr(ns[k], "__module__", "") in (__name__, "file_tools", "ocr_tool"))
     if helpers:
         code = re.sub(rf"(?m)^[ \t]*(?:import[ \t]+(?:{helpers})|from[ \t]+(?:{helpers})[ \t]+import[^\n]*)[ \t]*$", "", code)
     result = {"out": f"(execution timed out ~{timeout}s — likely an infinite loop or a blocking call like input(). Rewrite without it.)"}
