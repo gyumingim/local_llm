@@ -489,6 +489,14 @@ def emit(obj):
             out.flush()
 
 
+_LAST_THINK = ""  # 마지막 모델 호출의 생각(thinking) 전체 — 작업 과정에 그대로 보여 줌
+
+
+def _think_block():
+    t = _LAST_THINK.strip()
+    return f"[생각]\n{t}\n\n" if t else ""
+
+
 def call_ollama(messages):
     # JSON_MODE면 stream=True로 토큰을 실시간 받아 화면에 흘려보낸다 (표시 전용 — 돌려주는 값은 content 전체로 예전과 같음).
     # 이벤트: think(생각 토큰) · tok(답 토큰) — 약 50ms 씩 묶어 보냄 (토큰마다 한 줄이면 줄 수가 너무 많음), 첫 조각은 바로.
@@ -501,6 +509,8 @@ def call_ollama(messages):
         with urllib.request.urlopen(req, timeout=CALL_TIMEOUT) as r:
             return json.load(r)["message"]["content"]
     import time
+    global _LAST_THINK
+    _LAST_THINK = ""
     full, pend, last = "", {"think": "", "tok": ""}, 0.0
 
     def _flush():
@@ -521,6 +531,7 @@ def call_ollama(messages):
                 if tok and pend["think"]:
                     _flush()  # 생각 → 답 순서 유지
                 pend["think"] += th
+                _LAST_THINK += th
                 pend["tok"] += tok
                 full += tok
                 if (th or tok) and time.time() - last >= 0.05:
@@ -818,7 +829,7 @@ def _fast_path(task, ctx):
     ans = re.sub(r"(?is)^\s*thought:\s*", "", ans).strip()
     if not ans or "```" in ans:
         return None
-    print(f"\n--- Step 1 (fast: {r['route']}) ---\n{src[:500]}")
+    print(f"\n--- Step 1 (빠른 길: {r['route']}) ---\n[판단] {json.dumps(r, ensure_ascii=False)}\n\n{_think_block()}{src[:1500]}")
     print("FINAL: " + ans.replace("\n", " "))
     return ans
 
@@ -890,7 +901,7 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
                 time.sleep(5)
         if out is None:
             return finalize(messages, "언어 모델 서버(Ollama) 호출이 계속 실패해 멈췄습니다. 잠시 뒤 \"이어서 해줘\"라고 해 보세요.")
-        print(f"\n--- Step {step+1} ---\n{out.strip()[:500]}")
+        print(f"\n--- Step {step+1} ---\n{_think_block()}{out.strip()}")
         messages.append({"role": "assistant", "content": out})
         code = extract_code(out)
         early_final = "FINAL:" in out and code is not None
