@@ -6,7 +6,7 @@ import {
 import { Markdown } from "./render.jsx";
 import ArtifactPanel from "./Artifact.jsx";
 import { Lightbox, ProjectModal, Settings } from "./Modals.jsx";
-import { AlarmRinger, CalIcon, CalendarPanel } from "./Calendar.jsx";
+import { AlarmRinger, CalIcon, CalendarPanel, NativeAlarms } from "./Calendar.jsx";
 
 const STYLES = {
   "": { label: "기본 스타일", text: "" },
@@ -662,6 +662,7 @@ export default function App() {
       )}
       {cal && <CalendarPanel bump={calBump} onClose={() => setCal(false)} />}
       <AlarmRinger bump={calBump} />
+      <NativeAlarms bump={calBump} onOpen={() => setCal(true)} />
       {drag && <div className="dropzone">여기에 파일을 놓으세요</div>}
     </div>
   );

@@ -33,28 +33,16 @@ copy app\build\outputs\apk\debug\app-debug.apk ..\dist\assistant-debug.apk
 
 디버그 키로 서명된 APK 라서 Play 스토어용이 아니다. 다른 PC에서 빌드하면 서명이 달라 기존 앱을 지우고 다시 깔아야 한다.
 
-## 네이티브 알람 계획 (아직 구현 안 함)
+## 네이티브 알람 (구현됨 — 웹 쪽 `web/frontend/src/Calendar.jsx` 의 `NativeAlarms`)
 
-웹 페이지(App.jsx) 쪽에서 앱 안인지 확인하고, 다가오는 알람을 폰의 로컬 알림으로 예약한다.
+앱 다시 빌드 없이 동작한다: 페이지가 `window.Capacitor.isNativePlatform()` 으로 앱 안인지 보고,
+전역 `window.Capacitor.Plugins.LocalNotifications` 로 부른다 (웹 프런트에 @capacitor 패키지를 넣지 않음). 일반 브라우저는 영향 없음.
 
-```js
-const cap = window.Capacitor;
-if (cap?.isNativePlatform?.()) {
-  const { LocalNotifications } = cap.Plugins;
-  await LocalNotifications.requestPermissions();
-  const res = await fetch('/api/alarms/upcoming');   // 다른 작업에서 추가 중인 엔드포인트
-  const alarms = await res.json();                    // 예: [{id, at, title, body}]
-  await LocalNotifications.schedule({
-    notifications: alarms.map(a => ({
-      id: a.id,                       // 32비트 정수
-      title: a.title,
-      body: a.body,
-      schedule: { at: new Date(a.at), allowWhileIdle: true },
-    })),
-  });
-}
-```
-
-- 앱을 열 때·알람이 바뀔 때마다 `getPending()` → 지난 것 `cancel()` → 새로 `schedule()` 로 맞춘다.
-- 노트북이 꺼져 있어도 이미 예약된 알림은 폰에서 울린다 (예약은 앱이 열려 있을 때만 갱신됨).
-- 권한(POST_NOTIFICATIONS, SCHEDULE_EXACT_ALARM/USE_EXACT_ALARM, RECEIVE_BOOT_COMPLETED 등)은 이미 매니페스트에 넣어 두었다.
+- 언제 맞추나: 페이지 열 때, 앱이 다시 보일 때(visibilitychange), 5분마다, 화면에서 알람·일정을 바꿨을 때, 에이전트가 바꿨을 때.
+- 어떻게: `/api/alarms/upcoming?hours=168` (7일, 반복 펼침, 최대 300개) → 목록에 없는 예약은 `cancel`, 나머지는 `schedule` (같은 id 는 덮어씀).
+  id 는 `kind:id@fire_at` 의 31비트 해시. 채널 `alarms` (중요도 5, 진동, 기본 소리), `allowWhileIdle`.
+- 권한: 알림 권한은 한 번만 묻는다. "알람 및 리마인더"(정확한 알람)가 꺼져 있으면 한 번 안내 창 → "설정 열기".
+- 앱 안에서는 웹의 15초 삐 소리·화면 알람 창을 끈다 (두 번 울리지 않게). 알림을 누르면 캘린더·알람 창이 열린다.
+- 한계: 예약은 앱(페이지)이 열릴 때만 갱신된다. 앱을 7일 넘게 안 열면 그 뒤 반복 알람은 안 울린다.
+  노트북이 꺼져 있으면 갱신을 건너뛰고 이미 예약된 것은 그대로 울린다. 한 번 알람은 울린 뒤 자동으로 꺼지지 않지만(웹의 "끄기"가 하던 일) 지난 시각이라 다시 예약되지 않는다.
+- 폰에서 직접 시험해 보지는 않았다.

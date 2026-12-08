@@ -20,7 +20,99 @@ const repText = (a) => ({ daily: "매일", weekdays: "평일", weekly: "매주 "
 async function api(method, url, body) {
   const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw new Error((await r.text()) || r.statusText);
+  if (method !== "GET") window.dispatchEvent(new Event("cal-changed")); // 앱 안이면 폰 알람 다시 예약
   return r.json();
+}
+
+// ── 안드로이드 앱(Capacitor) 안인지. 앱은 이 페이지를 서버에서 불러오므로 플러그인은 전역 window.Capacitor 로만 부름
+const capNative = () => { try { return !!window.Capacitor?.isNativePlatform?.(); } catch { return false; } };
+const LN = () => window.Capacitor?.Plugins?.LocalNotifications;
+// 알림 id = kind+id+fire_at 의 31비트 해시 (같은 알람은 늘 같은 id → 다시 예약해도 겹치지 않음)
+function nid(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return (h & 0x7fffffff) || 1; }
+const NATIVE_HOURS = 168;  // 7일 앞까지 예약 (안드로이드 예약 한도 ~500 — 넉넉함)
+const NATIVE_MAX = 300;
+
+// 앱 안에서만: 다가오는 알람·일정 알림을 폰의 로컬 알림(정확한 알람)으로 예약 → 화면을 닫아도·노트북이 꺼져도 울림
+export function NativeAlarms({ bump, onOpen }) {
+  const [hint, setHint] = useState(false);  // 정확한 알람 권한 안내 (한 번만)
+  const openRef = useRef(onOpen);
+  openRef.current = onOpen;
+
+  useEffect(() => {
+    if (!capNative() || !LN()) return undefined;
+    const ln = LN();
+    let dead = false, busy = false, again = false;
+    (async () => {
+      try {
+        await ln.createChannel({ id: "alarms", name: "알람·일정", description: "비서 알람과 일정 알림", importance: 5, visibility: 1, vibration: true });
+      } catch { /* 이미 있음 */ }
+      try {
+        const p = await ln.checkPermissions();
+        if (p.display !== "granted" && !store.get("native.permAsked", false)) { store.set("native.permAsked", true); await ln.requestPermissions(); }
+      } catch { /* 무시 */ }
+      try {
+        if (ln.checkExactNotificationSetting) {
+          const e = await ln.checkExactNotificationSetting();
+          if (e?.exact_alarm && e.exact_alarm !== "granted" && !store.get("native.exactHint", false)) setHint(true);
+        }
+      } catch { /* 옛 안드로이드는 필요 없음 */ }
+      try { ln.addListener("localNotificationActionPerformed", () => openRef.current?.()); } catch { /* 무시 */ }
+      if (dead) return;
+      window.__nativeAlarmSync = sync;  // 채널을 만든 뒤부터 bump 로 다시 예약
+      sync();
+    })();
+
+    async function sync() {
+      if (dead) return;
+      if (busy) { again = true; return; }
+      busy = true;
+      try {
+        const r = await fetch(`/api/alarms/upcoming?hours=${NATIVE_HOURS}`);
+        if (!r.ok) throw new Error(r.statusText);
+        const now = Date.now();
+        const items = ((await r.json()).items || []).filter((x) => x.epoch * 1000 > now + 2000).slice(0, NATIVE_MAX);
+        const list = items.map((x) => ({
+          id: nid(`${x.kind}:${x.id}@${x.fire_at}`),
+          title: x.kind === "event" ? "📅 일정" : "⏰ 알람",
+          body: x.kind === "event" ? `${x.start ? x.start.slice(11, 16) + " " : ""}${x.label} (${x.remind_min}분 전 알림)` : `${(x.fire_at || "").slice(11, 16)} ${x.label}`,
+          schedule: { at: new Date(x.epoch * 1000), allowWhileIdle: true },
+          channelId: "alarms",
+          extra: { kind: x.kind, id: x.id },
+        }));
+        const want = new Set(list.map((n) => n.id));
+        const pend = (await ln.getPending())?.notifications || [];
+        const stale = pend.filter((n) => !want.has(Number(n.id))).map((n) => ({ id: Number(n.id) }));
+        if (stale.length) await ln.cancel({ notifications: stale });
+        if (list.length) await ln.schedule({ notifications: list });  // 같은 id 는 덮어씀
+      } catch { /* 노트북이 꺼져 있으면 이미 예약된 것을 그대로 둠 */ }
+      busy = false;
+      if (again) { again = false; sync(); }
+    }
+
+    const onVis = () => { if (document.visibilityState === "visible") sync(); };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("cal-changed", sync);
+    const id = setInterval(sync, 5 * 60000);
+    return () => { dead = true; if (window.__nativeAlarmSync === sync) delete window.__nativeAlarmSync; clearInterval(id); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("cal-changed", sync); };
+  }, []);
+
+  useEffect(() => { window.__nativeAlarmSync?.(); }, [bump]);  // 에이전트가 일정·알람을 바꿈
+
+  if (!hint) return null;
+  const close = () => { store.set("native.exactHint", true); setHint(false); };
+  const openSetting = () => { LN()?.changeExactNotificationSetting?.().catch(() => {}); close(); };
+  return (
+    <div className="modal-back" onClick={close}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 360 }}>
+        <h3 style={{ marginTop: 0 }}>정확한 알람 허용</h3>
+        <p className="hint">알람이 제시간에 울리려면 "알람 및 리마인더" 권한이 필요합니다. 설정에서 이 앱을 허용해 주세요.</p>
+        <div className="ring-btns">
+          <button className="btn ghost" onClick={close}>나중에</button>
+          <button className="btn" onClick={openSetting}>설정 열기</button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // ── 소리 (WebAudio 로 만든 삐 소리 — 파일 없음). 휴대폰은 사용자가 한 번 누른 뒤에야 소리가 나므로 첫 터치에 깨워 둠
@@ -59,6 +151,7 @@ export function AlarmRinger({ bump }) {
   const timer = useRef(null);
 
   useEffect(() => {
+    if (capNative()) return undefined; // 앱 안에서는 폰 알람(NativeAlarms)이 울림 — 두 번 울리지 않게
     let dead = false;
     async function tick() {
       const now = Date.now();
@@ -273,10 +366,10 @@ export function CalendarPanel({ onClose, bump }) {
 
         {err && <div className="err" style={{ marginTop: 10 }}>{err}</div>}
         <div className="modal-row bottom">
-          <p className="hint">알람·일정 알림은 이 화면(웹)이 열려 있을 때 울립니다.{perm === "granted" ? " 브라우저 알림 켜짐." : ""}</p>
+          <p className="hint">{capNative() ? "앱이 폰 알람으로 예약합니다 (7일 앞까지, 앱을 열 때마다 갱신)." : `알람·일정 알림은 이 화면(웹)이 열려 있을 때 울립니다.${perm === "granted" ? " 브라우저 알림 켜짐." : ""}`}</p>
           <span className="cal-foot-btns">
             <button className="btn ghost sm" onClick={beep} title="소리가 나는지 확인 (휴대폰은 한 번 눌러 둬야 소리가 납니다)">소리 시험</button>
-            {perm === "default" && <button className="btn ghost sm" onClick={askPerm}>알림 허용</button>}
+            {perm === "default" && !capNative() && <button className="btn ghost sm" onClick={askPerm}>알림 허용</button>}
           </span>
         </div>
       </div>
