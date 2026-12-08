@@ -783,14 +783,83 @@ def _route(task, hist):
         return None
 
 
+_TOOLS = [
+    {"type": "function", "function": {"name": "get_weather", "description": "실시간 날씨와 3일 예보. 날씨·기온·비/눈·우산 질문에 쓴다.",
+        "parameters": {"type": "object", "properties": {"city": {"type": "string", "description": "영어 도시 이름 (서울→Seoul, 부산→Busan). 장소가 없으면 이전 대화의 장소, 그것도 없으면 Seoul"}}, "required": ["city"]}}},
+    {"type": "function", "function": {"name": "web_search", "description": "웹 검색. 최신·현재·요즘 정보, 뉴스, 가격·시세·환율·주가, 실존 인물·회사·제품의 현재 상태, 버전·출시, 경기 결과·순위·일정처럼 너의 학습 지식이 낡았을 수 있는 것은 안다고 생각해도 반드시 이것을 쓴다.",
+        "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "짧은 검색어 (핵심어 + 필요하면 연도). 기억 속 제품 모델명·숫자는 넣지 마라"}}, "required": ["query"]}}},
+    {"type": "function", "function": {"name": "use_agent", "description": "계산·날짜/나이/D-day·단위 변환, 사진·이미지 찾기나 보기, 첨부 파일·OCR·문제 풀기, 기억해 달라는 요청, 여러 단계 작업은 직접 답하지 말고 이것을 부른다.",
+        "parameters": {"type": "object", "properties": {"reason": {"type": "string"}}, "required": []}}},
+]
+_TOOL_SYS = ("너는 사용자의 개인 비서다. 인사·잡담·변하지 않는 상식·번역·글쓰기·조언은 도구 없이 한국어로 짧고 자연스럽게 바로 답한다. "
+             "날씨는 get_weather, 최신·현재 정보는 web_search, 계산·사진·파일·여러 단계 작업은 use_agent 를 부른다. 확실하지 않은 사실은 지어내지 마라.")
+
+
+def _tool_call(messages):
+    """생각 모드 끄고 도구 목록과 함께 한 번 부름 (스트리밍). 바로 답하면 글자가 그대로 답 말풍선에 흐름.
+    돌려줌: (content, tool_calls)"""
+    import time
+    body = {"model": MODEL, "messages": messages, "tools": _TOOLS, "stream": True, "think": False, "keep_alive": "30m",
+            "options": {"temperature": 0.2, "num_ctx": int(os.environ.get("AGENT_NUM_CTX", "8192"))}}
+    req = urllib.request.Request(OLLAMA, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    full, calls, pend, last = "", [], "", 0.0
+    with urllib.request.urlopen(req, timeout=CALL_TIMEOUT) as r:
+        for raw in r:
+            raw = raw.strip()
+            if not raw:
+                continue
+            o = json.loads(raw)
+            msg = o.get("message", {})
+            calls += msg.get("tool_calls") or []
+            tok = msg.get("content") or ""
+            full += tok
+            pend += tok
+            if pend and time.time() - last >= 0.05:
+                emit({"t": "tok", "d": pend})
+                pend, last = "", time.time()
+            if o.get("done"):
+                break
+    if pend:
+        emit({"t": "tok", "d": pend})
+    emit({"t": "gen_done"})
+    return full, calls
+
+
 def _fast_path(task, ctx):
+    # 판단과 답을 한 번에: 도구 목록을 주고 한 번 부름 → 바로 답하면 끝(호출 1번), 날씨·검색 도구를 부르면 가져와서 한 번 더,
+    # use_agent·실패·애매하면 None → 기존 단계 루프. AGENT_FAST=0 으로 끔.
     if os.environ.get("AGENT_FAST", "1") == "0" or os.environ.get("AGENT_ATTACH", "").strip():
         return None
     import time as _t
     t0 = _t.time()
-    r = _route(task, os.environ.get("AGENT_HISTORY", "").strip())
-    _debug(f"route {r} {_t.time() - t0:.1f}s")
-    if not r or r["route"] == "agent":
+    emit({"t": "step", "n": 1})
+    emit({"t": "finalizing"})  # 화면: 이 다음 토큰은 곧바로 답 말풍선으로
+    try:
+        content, calls = _tool_call([{"role": "system", "content": _TOOL_SYS},
+                                     {"role": "user", "content": f"{ctx}사용자 질문: {task}"}])
+    except Exception as e:
+        _debug(f"tool call 실패: {e}")
+        return None
+    _debug(f"tool call {_t.time() - t0:.1f}s calls={calls}")
+    if not calls:
+        ans = re.sub(r"(?is)^\s*thought:\s*", "", content).strip()
+        if not ans or "```" in ans:
+            return None
+        print("\n--- Step 1 (바로 답) ---\n[판단] 도구 없이 바로 답")
+        print("FINAL: " + ans.replace("\n", " "))
+        return ans
+    fn = calls[0].get("function", {})
+    name, args = fn.get("name"), fn.get("arguments") or {}
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except Exception:
+            args = {}
+    if name == "weather" or name == "get_weather":
+        r = {"route": "weather", "city": args.get("city", "")}
+    elif name == "web_search":
+        r = {"route": "search", "query": args.get("query", "")}
+    else:
         return None
     src = ""
     if r["route"] == "weather":
@@ -815,8 +884,7 @@ def _fast_path(task, ctx):
             if isinstance(t, str) and not t.startswith("fetch error"):
                 src += f"\n\n[맨 위 페이지 본문 일부 — {top}]\n{t}"
         src += "\n\n"
-    emit({"t": "step", "n": 1})
-    emit({"t": "finalizing"})  # 화면: 이 다음 토큰은 곧바로 답 말풍선으로
+    emit({"t": "finalizing"})  # 화면: 답 칸을 비우고 이 다음 토큰을 답으로
     if src:
         rule = ("위 자료만 근거로 한국어로 짧고 정확하게 답하라. 자료에 없는 내용은 지어내지 말고 '확인하지 못했다'고 말하라. "
                 "검색 자료를 썼으면 끝에 출처를 [제목](주소) 로 1~2개 적어라.")
