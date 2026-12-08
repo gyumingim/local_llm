@@ -495,7 +495,9 @@ def call_ollama(messages):
 
 
 def extract_code(text):
-    # 한 응답에 여러 코드 블록이 있으면 모두 연결해 실행 (멀티파일 한 번에 작성 대응)
+    # 한 응답에 코드 블록이 여러 개면 마지막 블록만 실행. 모델이 "Wait... Let me ..." 처럼 스스로 고쳐 쓰면
+    # 틀린 첫 블록 + 고친 둘째 블록이 나오는데, 예전처럼 모두 이어 붙여 돌리면 첫 블록 오류로 단계를 버렸음
+    # (웹 로그: 없는 파일 open → FileNotFoundError). 비서 용도라 여러 파일을 한 번에 쓰는 경우는 버림
     # FINAL: 뒤의 코드 블록은 사용자에게 보여 주는 답의 일부 → 실행하지 않음 (같은 print 가 두 번 돌던 버그)
     text = text.split("FINAL:")[0]
     blocks = re.findall(r"```(?:python)?\s*\n(.*?)```", text, re.DOTALL)
@@ -503,7 +505,7 @@ def extract_code(text):
     # FINAL 앞에 붙이면 '코드+FINAL' 로 오인해 FINAL 을 버리고 빈 실행을 반복하던 문제 방지
     blocks = [b for b in blocks
               if any(l.strip() and not l.strip().startswith("#") for l in b.splitlines())]
-    return "\n".join(blocks) if blocks else None
+    return blocks[-1] if blocks else None
 
 
 def _open_utf8(file, mode="r", *args, **kw):
