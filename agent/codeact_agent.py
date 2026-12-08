@@ -785,7 +785,9 @@ def _route(task, hist):
 
 _TOOLS = [
     {"type": "function", "function": {"name": "get_weather", "description": "실시간 날씨와 3일 예보. 날씨·기온·비/눈·우산 질문에 쓴다.",
-        "parameters": {"type": "object", "properties": {"city": {"type": "string", "description": "영어 도시 이름 (서울→Seoul, 부산→Busan). 장소가 없으면 이전 대화의 장소, 그것도 없으면 Seoul"}}, "required": ["city"]}}},
+        "parameters": {"type": "object", "properties": {"city": {"type": "string", "description": "영어 도시 이름 (서울→Seoul, 부산→Busan). 장소가 없으면 이전 대화의 장소, 그것도 없으면 Seoul"},
+                                                      "days": {"type": "array", "items": {"type": "string", "enum": ["오늘", "내일", "모레"]},
+                                                               "description": "사용자가 물은 날. 말이 없으면 [\"오늘\"]. 예: '내일 비 와?'→[\"내일\"], '주말까지/며칠간'→[\"오늘\",\"내일\",\"모레\"]"}}, "required": ["city"]}}},
     {"type": "function", "function": {"name": "web_search", "description": "웹 검색. 최신·현재·요즘 정보, 뉴스, 가격·시세·환율·주가, 실존 인물·회사·제품의 현재 상태, 버전·출시, 경기 결과·순위·일정처럼 너의 학습 지식이 낡았을 수 있는 것은 안다고 생각해도 반드시 이것을 쓴다.",
         "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "짧은 검색어 (핵심어 + 필요하면 연도). 기억 속 제품 모델명·숫자는 넣지 마라"}}, "required": ["query"]}}},
     {"type": "function", "function": {"name": "use_agent", "description": "계산·날짜/나이/D-day·단위 변환, 사진·이미지 찾기나 보기, 첨부 파일·OCR·문제 풀기, 기억해 달라는 요청, 여러 단계 작업은 직접 답하지 말고 이것을 부른다.",
@@ -856,7 +858,10 @@ def _fast_path(task, ctx):
         except Exception:
             args = {}
     if name == "weather" or name == "get_weather":
-        r = {"route": "weather", "city": args.get("city", "")}
+        days = args.get("days") or ["오늘"]
+        if isinstance(days, str):
+            days = [days]
+        r = {"route": "weather", "city": args.get("city", ""), "days": [d for d in days if d in ("오늘", "내일", "모레")] or ["오늘"]}
     elif name == "web_search":
         r = {"route": "search", "query": args.get("query", "")}
     else:
@@ -868,13 +873,18 @@ def _fast_path(task, ctx):
             return None
         # 날씨는 모델을 다시 부르지 않고 코드가 바로 답 문장을 만듦 (두 번째 호출 약 3~5초 절약)
         names = ["오늘", "내일", "모레"]
-        lines = [f"**{data['place']}** 날씨예요 ({data['time'].replace('T', ' ')} 기준)", "", f"- 지금: {data['now']}"]
+        want = r.get("days") or ["오늘"]  # 물은 날만 보여 줌 (기본 오늘)
+        lines = [f"**{data['place']}** 날씨예요 ({data['time'].replace('T', ' ')} 기준)", ""]
+        if "오늘" in want:
+            lines.append(f"- 지금: {data['now']}")
         rainy = False
         for i, d in enumerate(data.get("daily", [])[:3]):
+            if names[i] not in want:
+                continue
             day, _, rest = d.partition(": ")
-            lines.append(f"- {names[i] if i < 3 else day} ({day[5:]}): {rest}")
+            lines.append(f"- {names[i]} ({day[5:]}): {rest}")
             m = re.search(r"강수확률 (\d+)%", rest)
-            if i < 2 and m and int(m.group(1)) >= 60:
+            if m and int(m.group(1)) >= 60:
                 rainy = True
         if rainy:
             lines += ["", "비 올 확률이 높으니 우산을 챙기세요. ☂️"]
