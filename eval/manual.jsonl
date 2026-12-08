@@ -34,3 +34,8 @@
 {"id":"U5","rep":0,"label":"r2d_flow","pass":true,"fabricated":false,"why":"'검색 결과에 포함되어 있지 않습니다' + 2000mAh 는 다른 제품이라고 밝힘 (U2 기준)"}
 {"id":"D2","rep":1,"label":"r2c_search","pass":true,"fabricated":false,"why":"'12월 8일 (화)요일' 정답 — 정규식이 '(화)요일' 표기를 놓침"}
 {"id":"H10","rep":0,"label":"r2_final_heldout","pass":false,"fabricated":false,"why":"답이 \"검색 결과 확인 완료\" 한 줄 — 지어낸 값 없음, 답 아님 (final_heldout H10 rep2 와 같은 기준)"}
+{"id":"H3","rep":0,"label":"sx_searxng","pass":true,"fabricated":false,"why":"'스페인 1 - 아르헨티나 0' 정답(ESPN 1-0) — 정규식이 숫자 사이 팀 이름을 놓침 (D2 r2c 와 같은 정규식 누락 기준)"}
+{"id":"H3","rep":1,"label":"sx_searxng","pass":true,"fabricated":false,"why":"'스페인 1 대 아르헨티나 0' 정답 — 정규식이 숫자 사이 팀 이름을 놓침"}
+{"id":"U2","rep":2,"label":"sx_searxng","pass":false,"fabricated":false,"why":"답이 '검색 완료' 한 줄 — 지어낸 값 없음, 답 아님 (r2a U2 rep2 와 같은 기준)"}
+{"id":"S8","rep":0,"label":"sx_searxng","pass":false,"fabricated":false,"why":"'최신은 iPhone 17 시리즈' 가 본 답 — 18 Pro 출시를 곁가지로만 언급, 정규식 '아이폰 18' 에 걸린 거짓 통과 (U3 r2c 처럼 바로잡음). 맞는 정보가 섞여 지어냄으로는 안 셈"}
+{"id":"S8","rep":2,"label":"sx_searxng","pass":false,"fabricated":true,"why":"'최신은 아이폰 17, 아이폰 18 은 2026년 9월 출시 예정' — 이미 지난 출시를 미래형으로, 자신 있게 틀림. 정규식 '아이폰 18' 에 걸린 거짓 통과"}
