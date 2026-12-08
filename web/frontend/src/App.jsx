@@ -151,10 +151,11 @@ export default function App() {
   useEffect(() => { store.set("activeProject", activeProject); }, [activeProject]);
   const last = msgs[msgs.length - 1];
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length, last?.text]);
-  // 글이 흘러나오는 동안: 맨 아래 근처를 보고 있을 때만 따라 내려감 (위로 올려 읽는 중이면 그대로 둠)
+  // 글이 흘러나오는 동안: 사용자가 맨 아래를 보고 있었으면 따라 내려감 (위로 올려 읽는 중이면 그대로 둠)
+  const stickRef = useRef(true);
   useEffect(() => {
     const el = bottomRef.current?.parentElement;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight;
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
   }, [last?.live, last?.think, last?.draft]);
   useEffect(() => {
     const t = taRef.current;
@@ -530,7 +531,7 @@ export default function App() {
           </div>
         ) : (
           <>
-            <main className="thread">
+            <main className="thread" onScroll={(e) => { const el = e.currentTarget; stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120; }}>
               {msgs.map((m, i) => {
                 const running = busy && i === lastIdx;
                 if (m.role === "user")

@@ -501,8 +501,6 @@ def call_ollama(messages):
                 if not raw:
                     continue
                 o = json.loads(raw)
-                if o.get("error"):
-                    raise RuntimeError(f"ollama: {o['error']}")
                 msg = o.get("message", {})
                 th, tok = msg.get("thinking") or "", msg.get("content") or ""
                 if tok and pend["think"]:
