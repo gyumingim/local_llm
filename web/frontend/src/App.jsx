@@ -250,6 +250,8 @@ export default function App() {
         }
         else if (ev.t === "finalizing") { stepBuf = ""; direct = true; patchLast((m) => ({ ...m, live: "", think: "", draft: "", logMark: m.log.length })); }
         else if (ev.t === "action") patchLast((m) => ({ ...m, action: ev.d }));
+        // 코드가 final_answer(text) 로 답을 끝냄 → 다음 단계 없이 그 글이 답 (끝 이벤트의 RESULT 와 같은 글)
+        else if (ev.t === "final") patchLast((m) => ({ ...m, live: ev.d, draft: "", think: "", ...(m.tta ? {} : { tta: Date.now() - m.start }) }));
         else if (ev.t === "think") patchLast((m) => ({ ...m, think: (m.think || "") + ev.d, ttft: m.ttft || Date.now() - m.start }));
         else if (ev.t === "tok") {
           stepBuf += ev.d;

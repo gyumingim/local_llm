@@ -446,6 +446,10 @@ Helpers already available (call directly, no import needed):
 - run_py(path) -> run a .py file in a subprocess and return its output. USE THIS to run/test files (esp. multi-file programs) instead of import.
 - grep_code(pattern) -> regex로 워크스페이스 전체 검색 (파일:줄:내용). 코드·함수·라이브러리 사용처를 찾는 최우선 도구. 예: grep_code("def eval_expr"), grep_code("import ").
 - search_codebase(query) -> 의미 기반 검색(보조). grep_code로 안 나올 때만.
+- final_answer(text) -> 답을 바로 끝냄 (다음 단계 없이 text 가 사용자에게 가는 답이 된다). 코드가 구한 값만으로 답을 쓸 수 있으면
+  (계산, 날짜·나이·D-day, 단위·환율 변환, get_weather 처럼 가져온 값을 f-string 으로 정리) print 하고 다음 단계에 FINAL 을 쓰지 말고
+  같은 코드 블록 끝에서 final_answer(f"... {result} ...") 를 불러라. 예: from datetime import date; d=(date(2027,1,1)-date.today()).days; final_answer(f"새해까지 {d}일 남았습니다.")
+  쓰지 말 것: 결과를 먼저 읽고 판단해야 할 때 (web_search·fetch_url 결과, see_image·ocr 로 읽은 글·문제, 파일 내용, 코드 작성·테스트) — 그때는 print 하고 다음 단계에서 FINAL
 When the task is DONE and verified — OR when the user is just chatting/greeting/asking a question with NO coding task — respond with NO code block:
 Thought: done
 FINAL: <Write the actual, complete answer to the user in THEIR language (Korean if they wrote Korean). For a coding task: clearly summarize what you did and the result. For chat/greeting/questions: answer naturally, warmly and helpfully — NOT a terse one-liner like "Ready for tasks".>
@@ -580,15 +584,35 @@ def _capture(buf):
             o.local.buf = None
 
 
+class _FinalAnswer(BaseException):
+    """final_answer() 가 던짐 — 실행을 바로 멈추고 답으로 끝냄. BaseException 이라 모델 코드의 except Exception 에 안 잡힘"""
+
+
+_FA = threading.local()  # 지금 실행 스레드의 result 칸 — 시간 초과 뒤 늦게 도는 옛 스레드는 자기 옛 칸에만 씀 (다음 단계에 안 섞임)
+
+
+def _final_answer(text=""):
+    """namespace에 주입 — 코드로 구한 값으로 답을 바로 끝냄 (smolagents 의 final_answer). 다음 모델 호출(답 되풀이 단계)을 아낌"""
+    box = getattr(_FA, "result", None)
+    if box is not None:
+        box["final"] = text if isinstance(text, str) else repr(text)
+    raise _FinalAnswer()
+
+
 def execute(code, ns, timeout=25):
     """persistent namespace에서 코드 실행 (threading timeout으로 무한루프/블로킹 방지)"""
+    return execute_ex(code, ns, timeout)[0]
+
+
+def execute_ex(code, ns, timeout=25):
+    """execute 와 같고 (관찰 결과, final_answer 로 준 답 또는 None) 을 돌려줌"""
     if "image_search(" in code or "see_image(" in code or "ocr(" in code:  # 그림 내려받기·비전 모델·OCR 첫 로드는 25초로 모자람
         timeout = max(timeout, int(os.environ.get("AGENT_SLOW_TIMEOUT", "150")))
     # 안전 가드: 명백히 위험한 시스템/삭제 명령 차단
     danger = [d for d in ("shutil.rmtree", "os.system", "subprocess", "os.remove", "os.unlink", "rmdir", "os.rmdir") if d in code]
     if danger:
         hint = " To run a .py file use run_py(path) (already available, no import)." if "subprocess" in danger else ""
-        return f"BLOCKED for safety: {danger} not allowed. Do file read/write within the workspace only.{hint}"
+        return f"BLOCKED for safety: {danger} not allowed. Do file read/write within the workspace only.{hint}", None
     # 모델이 도우미 함수를 모듈처럼 import 하는 실수 (import run_py) → 그 줄만 지움 (이미 전역에 있음)
     helpers = "|".join(k for k in ns if not k.startswith("__") and callable(ns[k]))
     if helpers:
@@ -597,6 +621,7 @@ def execute(code, ns, timeout=25):
 
     def _target():
         buf = io.StringIO()
+        _FA.result = result
         try:
             with _capture(buf):
                 # REPL식: 마지막 줄이 표현식(예: grep_code(...))이면 자동 출력 → print 빼먹어도 결과가 보임
@@ -614,6 +639,9 @@ def execute(code, ns, timeout=25):
                     exec(code, ns)
             o = buf.getvalue().strip()
             result["out"] = o[:1500] if o else "(no output)"
+        except _FinalAnswer:
+            o = buf.getvalue().strip()
+            result["out"] = (o[:1500] + "\n" if o else "") + "(final_answer called)"
         except Exception:
             # 에이전트 내부 프레임(이 파일)은 빼고 모델 코드 쪽 오류만 보여 줌 — 내부 줄 번호는 모델을 헷갈리게 함
             etype, err, tb = sys.exc_info()
@@ -625,7 +653,9 @@ def execute(code, ns, timeout=25):
     t = threading.Thread(target=_target, daemon=True)
     t.start()
     t.join(timeout)
-    return result["out"]
+    if t.is_alive():  # 시간 초과 — 그 뒤에 final_answer 가 불려도 쓰지 않음
+        return result["out"], None
+    return result["out"], result.get("final")
 
 
 def is_print_only(code):
@@ -680,7 +710,7 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
     os.chdir(WORKSPACE)  # 파일 작업을 workspace로 격리
     if WORKSPACE not in sys.path:
         sys.path.insert(0, WORKSPACE)  # workspace 파일끼리 import 가능하게 (멀티파일 조율)
-    ns = {"__name__": "__agent__", "open": _open_utf8, "web_search": _web_search, "fetch_url": _fetch_url, "get_weather": _get_weather, "see_image": _see_image, "ocr": _ocr, "image_search": _image_search, "remember": _remember, "read_file": _read_file, "make_pdf": _make_pdf,
+    ns = {"__name__": "__agent__", "open": _open_utf8, "web_search": _web_search, "fetch_url": _fetch_url, "get_weather": _get_weather, "see_image": _see_image, "ocr": _ocr, "image_search": _image_search, "remember": _remember, "final_answer": _final_answer, "read_file": _read_file, "make_pdf": _make_pdf,
           "save_skill": _save_skill, "use_skill": _use_skill, "run_py": _run_py,
           "search_codebase": _search_codebase, "grep_code": _grep_code}
     _sk = _load_skills()
@@ -793,8 +823,17 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
                 return finalize(messages, "같은 작업을 반복해 진전이 없어 멈췄습니다. 지금까지 한 내용은 파일에 반영됐을 수 있어요.")
         else:
             dup_streak = 0
-        obs = execute(code, ns)
+        obs, fa = execute_ex(code, ns)
         print(f"[Observation] {obs[:800]}")
+        if fa is not None:
+            fa = fa.strip()
+            if fa and not is_failure(fa) and not re.search(r"(?i)\b\w+ error:", fa):
+                # 코드가 구한 값으로 답을 다 썼음 → 같은 값을 다시 옮겨 적는 다음 모델 호출(약 5~10초) 없이 끝냄
+                emit({"t": "final", "d": fa})  # 화면: 답 말풍선에 바로
+                print("FINAL: " + fa.replace("\n", " "))
+                return fa
+            obs += ("\n(final_answer was ignored: its text is empty or contains an error. "
+                    "Check the values above, then fix the code or answer with FINAL.)")
         if is_failure(obs):
             fail_streak += 1
             if fail_streak >= 6:  # 무한 반복 방지 (no-progress 조기 종료) → 지금까지 결과로 마무리
