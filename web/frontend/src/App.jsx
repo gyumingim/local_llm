@@ -64,12 +64,19 @@ function LiveThink({ m }) {
   );
 }
 
+// 실행될 코드가 있나 — 에이전트 extract_code·is_print_only 와 같게: 주석·빈 줄뿐인 블록, 고정 문장 print 뿐인 블록은 코드 아님
+// (qwen3.5:9b 는 FINAL 앞에 "# 코드 없음" 같은 빈 블록을 자주 붙임 → 에이전트는 그 FINAL 을 답으로 받음)
+const realCode = (t) => [...t.matchAll(/```(?:python)?\s*\n([\s\S]*?)```/g)].some((m) => m[1].split("\n").some((l) => {
+  const x = l.trim();
+  return x && !x.startsWith("#") && !/^print\(\s*(["'])[^"']*\1\s*\)$/.test(x);
+}));
+
 // 이번 단계 글(buf)에서 지금 답으로 보여 줄 부분 — 에이전트 규칙과 같게. null = 아직 모름(그대로 둠), "" = 답 아님
 function liveAnswer(buf, direct) {
   if (direct) return buf.replace(/^\s*(FINAL:)?\s*/, "");
   const k = buf.indexOf("FINAL:");
-  // 코드와 FINAL 을 같이 쓰면 에이전트가 그 FINAL 을 버리므로 보여 주지 않음
-  if (k >= 0) return buf.slice(0, k).includes("```") ? "" : buf.slice(k + 6).replace(/^\s+/, "");
+  // 실행할 코드와 FINAL 을 같이 쓰면 에이전트가 그 FINAL 을 버리므로 보여 주지 않음
+  if (k >= 0) return realCode(buf.slice(0, k)) ? "" : buf.slice(k + 6).replace(/^\s+/, "");
   // 'Thought:' 로 시작하지 않고 코드 블록도 없는 맨글 = 에이전트가 그대로 답으로 받음
   const s = buf.replace(/^\s+/, "");
   if (!s || (s.length < 8 && "thought:".startsWith(s.toLowerCase()))) return null;
