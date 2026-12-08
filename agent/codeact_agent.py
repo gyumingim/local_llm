@@ -402,7 +402,7 @@ Thought: <번호 매긴 단계로 추론하라 — 예: "1) grep_code로 X 확�
 <code to run>
 ```
 Rules:
-- 계산·날짜·나이·D-day·단위 변환처럼 파이썬 계산만으로 답이 정해지면, print 하지 말고 코드 마지막 줄에서 final_answer(f"<완성된 답 문장>") 를 불러라 — 그 코드 한 번으로 답이 끝난다 (다음 단계 불필요, 훨씬 빠름). 답에 넣는 값은 반드시 {변수} 로 넣고, 아직 보지 않은 값을 글로 짐작해 쓰지 마라. 아래 Example 2 참고. get_weather·web_search·see_image·ocr·read_file 같은 도구를 부르는 코드에서는 쓰지 마라 (결과를 먼저 봐야 한다 — 써도 무시된다)
+- 계산·날짜·나이·D-day·단위 변환처럼 파이썬 계산만으로 답이 정해지면, print 하지 말고 코드 마지막 줄에서 final_answer(f"<완성된 답 문장>") 를 불러라 — 그 코드 한 번으로 답이 끝난다 (다음 단계 불필요, 훨씬 빠름). 답에 넣는 값은 반드시 {변수} 로 넣고, 아직 보지 않은 값을 글로 짐작해 쓰지 마라. 아래 Example 2 참고. get_weather·web_search·see_image·ocr·read_file 같은 도구를 부르는 코드, 파일 읽기·쓰기·기억 저장·코드 작성 작업에서는 쓰지 마라 (결과를 먼저 봐야 한다 — 써도 무시된다)
 - For a complex/multi-part task, FIRST write a short numbered PLAN (2-4 steps) in your Thought, then execute ONE step per turn. Don't cram multiple file operations into one block.
 - The code runs in a PERSISTENT python session, current directory = workspace. 파일 경로는 현재 폴더 기준으로 써라 (예: 'images/x.jpg', 'uploads/x.png') — 앞에 'workspace/' 를 붙이면 없는 경로다.
 - Create or edit files with open(path, 'w'); read with open(path).read().
@@ -610,8 +610,8 @@ def _final_answer(text=""):
     raise _FinalAnswer()
 
 
-# final_answer 를 같은 코드에서 쓰면 안 되는 도구 (바깥 자료·파일·그림을 읽음 → 결과를 먼저 봐야 함)
-_FA_TOOLS = re.compile(r"\b(get_weather|web_search|fetch_url|image_search|see_image|ocr|read_file|grep_code|search_codebase|run_py|use_skill)\s*\(")
+# final_answer 를 같은 코드에서 쓰면 안 되는 도구 (바깥 자료·파일·그림을 읽음 → 결과를 먼저 봐야 함. 파일 쓰기·기억 저장은 검증·확인 문구가 필요)
+_FA_TOOLS = re.compile(r"\b(get_weather|web_search|fetch_url|image_search|see_image|ocr|read_file|grep_code|search_codebase|run_py|use_skill|open|make_pdf|save_skill|remember)\s*\(")
 
 
 def execute(code, ns, timeout=25):
