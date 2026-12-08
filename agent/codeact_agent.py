@@ -421,6 +421,7 @@ Helpers already available (call directly, no import needed):
 - web_search(query) -> list of {title, url, content}   # SearXNG, 없으면 DuckDuckGo. 스니펫이 부족하면 fetch_url 로 본문을 읽어라
 - fetch_url(url) -> 웹 페이지 본문 텍스트 (앞 3000자). JS 로 그리는 페이지도 읽힌다
 - image_search(query, k=3) -> 이미지를 찾아 images/ 에 내려받고 [{path, title, source, desc}] 를 돌려줌 (path 예: 'images/고양이_1.jpg', 그대로 쓰면 됨) (비전 모델이 검색어와 안 맞는 그림은 걸러 냄). 내려받은 그림은 사용자 화면에 자동으로 보인다. "~ 이미지/사진 찾아줘" 는 사이트 링크를 주지 말고 이것을 써라. 답에는 각 그림의 desc 와 출처 [제목](source) 를 적고, 그림 파일 경로·![]() 는 적지 마라
+- 이전 대화에서 만든·찾은 파일이 지금도 있다고 가정하거나 파일 이름을 짐작하지 마라. 아래 [지금 images/ 에 있는 그림] 목록에 있는 이름만 쓰고, 목록이 없거나 원하는 그림이 없으면 image_search 로 다시 찾아라
 - remember(fact) -> 사용자에 대해 계속 기억할 사실 저장 (다음 대화부터 자동 반영). 사용자가 "기억해"라고 하거나 이름·선호·환경처럼 계속 쓸 정보를 알려 주면 써라
 - 너에게는 달력·알람·푸시 알림 도구가 없다 (정해진 시각에 먼저 말을 걸 수 없다). 일정·알림·알람 요청("~시에 알려줘", "깨워줘", "캘린더에 추가해")은 remember("<날짜 시각 내용>") 로 기억만 해 두고, FINAL 에서 "기억해 두었지만 그 시각에 먼저 알려 드릴 수는 없으니 폰 알람도 맞춰 주세요" 처럼 정직하게 말하라. "알림을 설정했다/캘린더에 추가했다" 고 말하지 말고, 이를 위해 .ics·.py 같은 파일을 만들지 마라. 일정을 물으면 기억하는 것에서만 답하고, 없으면 저장된 일정이 없다고 말하라
 - 웹페이지·게임·계산기 화면 등 브라우저에서 보는 결과물을 원하면 CSS·JS 를 모두 넣은 단일 .html 파일로 저장하라 (외부 파일·CDN 없이) — 사용자 화면 오른쪽 미리보기 창에서 바로 실행된다
@@ -660,8 +661,18 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
     # 대화 이어가기: 확장이 AGENT_HISTORY로 이전 대화 맥락을 넘겨주면 앞에 붙인다
     _hist = os.environ.get("AGENT_HISTORY", "").strip()
     _hist_block = f"[이전 대화 맥락 — 참고만]\n{_hist[:3000]}\n\n" if _hist else ""
+    # 이어지는 대화면 지금 images/ 에 실제로 있는 그림 이름(최근 5개)을 알려 줌 — 모델이 이전 턴의 그림 파일 이름을
+    # 지어내 open 하다 FileNotFoundError 로 단계를 버리던 문제 (웹 로그: 'workspace/images/강해린_1.jpg')
+    _img_block = ""
+    if _hist and os.path.isdir("images"):
+        try:
+            _imgs = sorted((e for e in os.scandir("images") if e.is_file()), key=lambda e: e.stat().st_mtime, reverse=True)[:5]
+            if _imgs:
+                _img_block = "[지금 images/ 에 있는 그림 — 최근 것부터]\n" + "\n".join("images/" + e.name for e in _imgs) + "\n\n"
+        except OSError:
+            pass
     # 파일 첨부: 확장이 AGENT_ATTACH로 첨부 파일 내용을 넘겨주면 참고 자료로 포함
-    _att = os.environ.get("AGENT_ATTACH", "").strip()
+    _att =os.environ.get("AGENT_ATTACH", "").strip()
     _att_block = f"[첨부 파일 — 참고 자료]\n{_att[:8000]}\n\n" if _att else ""
     # 사용자 지침 (웹 설정 화면) — 매 요청에 붙임
     _ins = os.environ.get("AGENT_INSTRUCTIONS", "").strip()
@@ -675,7 +686,7 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
     _date_block = (f"[지금] {_time.strftime('%Y-%m-%d', _now)} ({'월화수목금토일'[_now.tm_wday]}요일) {_time.strftime('%H:%M', _now)}. "
                    "너의 학습 지식은 이 날짜보다 오래됐다. 최근 일·현직자·최신 버전·가격은 검색 결과를 믿고, 기억과 다르다고 검색 결과를 버리지 마라.\n\n")
     messages = [{"role": "system", "content": SYSTEM},
-                {"role": "user", "content": f"{_date_block}{_ins_block}{_mem_block}{_hist_block}{_att_block}Task: {task}{_hint}{_pmap}"}]
+                {"role": "user", "content": f"{_date_block}{_ins_block}{_mem_block}{_hist_block}{_img_block}{_att_block}Task: {task}{_hint}{_pmap}"}]
     recent = []
     fail_streak = dup_streak = textonly_streak = 0
     last_text = ""
