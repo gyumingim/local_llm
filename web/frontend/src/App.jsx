@@ -46,6 +46,36 @@ function WorkLog({ m, running }) {
   );
 }
 
+// 모델이 지금 쓰는 글 (생각 토큰 + 중간 단계의 Thought·코드) — 작고 흐리게, 눌러서 펼치기. 실행 중에만 보임
+function LiveThink({ m }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const text = (m.think || "") + (m.think && m.draft ? "\n\n" : "") + (m.draft || "");
+  useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [text, open]);
+  if (!text.trim()) return null;
+  const label = m.draft ? (m.action ? m.action.replace(/^\S+\s/, "") + " 준비 중…" : "작성 중…") : "생각 중…";
+  return (
+    <div className={"livethink" + (open ? " open" : "")}>
+      <button className="livethink-head" onClick={() => setOpen(!open)}>
+        <span className="spinner sm" /><span>{label}</span><span className="chev">{Icon.chev}</span>
+      </button>
+      <pre ref={ref} className="livethink-body">{text.trim()}</pre>
+    </div>
+  );
+}
+
+// 이번 단계 글(buf)에서 지금 답으로 보여 줄 부분 — 에이전트 규칙과 같게. null = 아직 모름(그대로 둠), "" = 답 아님
+function liveAnswer(buf, direct) {
+  if (direct) return buf.replace(/^\s*(FINAL:)?\s*/, "");
+  const k = buf.indexOf("FINAL:");
+  // 코드와 FINAL 을 같이 쓰면 에이전트가 그 FINAL 을 버리므로 보여 주지 않음
+  if (k >= 0) return buf.slice(0, k).includes("```") ? "" : buf.slice(k + 6).replace(/^\s+/, "");
+  // 'Thought:' 로 시작하지 않고 코드 블록도 없는 맨글 = 에이전트가 그대로 답으로 받음
+  const s = buf.replace(/^\s+/, "");
+  if (!s || (s.length < 8 && "thought:".startsWith(s.toLowerCase()))) return null;
+  return /^thought:/i.test(s) || s.includes("```") ? "" : s;
+}
+
 // 출처 카드
 function Sources({ items }) {
   const [all, setAll] = useState(false);
@@ -120,7 +150,12 @@ export default function App() {
   useEffect(() => { store.set("projects", projects); }, [projects]);
   useEffect(() => { store.set("activeProject", activeProject); }, [activeProject]);
   const last = msgs[msgs.length - 1];
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length, last?.text, last?.live]);
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length, last?.text]);
+  // 글이 흘러나오는 동안: 맨 아래 근처를 보고 있을 때만 따라 내려감 (위로 올려 읽는 중이면 그대로 둠)
+  useEffect(() => {
+    const el = bottomRef.current?.parentElement;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight;
+  }, [last?.live, last?.think, last?.draft]);
   useEffect(() => {
     const t = taRef.current;
     if (t) { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 240) + "px"; }
@@ -132,7 +167,7 @@ export default function App() {
     setConvs((cs) => {
       const old = cs.find((c) => c.id === cur);
       const auto = msgs.find((m) => m.role === "user")?.text.slice(0, 40) || "새 대화";
-      const slim = msgs.map((m) => ({ ...m, live: undefined, log: m.log?.slice(-20000) }));
+      const slim = msgs.map((m) => ({ ...m, live: undefined, think: undefined, draft: undefined, logMark: undefined, log: m.log?.slice(-20000) }));
       const conv = { ...old, id: cur, title: old?.customTitle ? old.title : auto, msgs: slim, updated: Date.now(), projectId: old ? old.projectId || "" : activeProject };
       const next = [conv, ...cs.filter((c) => c.id !== cur)].slice(0, 80);
       store.set("convs", next);
@@ -201,19 +236,26 @@ export default function App() {
         model, task: user.text, history: hist, images: user.images || [], files: user.files || [], instructions: ins, knowledge: project?.files || [],
       }, (ev) => {
         if (ev.t === "run") runIdRef.current = ev.id;
-        else if (ev.t === "step") { stepBuf = ""; direct = false; patchLast((m) => ({ ...m, step: ev.n, live: "", log: m.log + `\n\n── Step ${ev.n} ──\n` })); }
-        else if (ev.t === "finalizing") { stepBuf = ""; direct = true; patchLast((m) => ({ ...m, live: "" })); }
+        else if (ev.t === "step") {
+          stepBuf = ""; direct = false;
+          patchLast((m) => { const log = m.log + `\n\n── Step ${ev.n} ──\n`; return { ...m, step: ev.n, live: "", think: "", draft: "", action: "", log, logMark: log.length }; });
+        }
+        else if (ev.t === "finalizing") { stepBuf = ""; direct = true; patchLast((m) => ({ ...m, live: "", think: "", draft: "", logMark: m.log.length })); }
         else if (ev.t === "action") patchLast((m) => ({ ...m, action: ev.d }));
+        else if (ev.t === "think") patchLast((m) => ({ ...m, think: (m.think || "") + ev.d, ttft: m.ttft || Date.now() - m.start }));
         else if (ev.t === "tok") {
           stepBuf += ev.d;
-          let live = null;
-          if (direct) live = stepBuf.replace(/^\s*(FINAL:)?\s*/, "");
-          else {
-            const k = stepBuf.indexOf("FINAL:");
-            // 코드와 FINAL 을 같이 쓰면 에이전트가 그 FINAL 을 버리므로 보여 주지 않음
-            if (k >= 0 && !stepBuf.slice(0, k).includes("```")) live = stepBuf.slice(k + 6).replace(/^\s+/, "");
-          }
-          patchLast((m) => ({ ...m, log: m.log + ev.d, ...(live !== null ? { live } : {}) }));
+          const live = liveAnswer(stepBuf, direct);
+          patchLast((m) => ({
+            ...m, log: m.log + ev.d, ttft: m.ttft || Date.now() - m.start,
+            ...(live !== null ? { live, draft: live ? "" : stepBuf } : { draft: stepBuf }),
+            ...(live && !m.tta ? { tta: Date.now() - m.start } : {}),
+          }));
+        }
+        else if (ev.t === "gen_reset") {
+          // 모델 호출이 도중에 끊김 → 에이전트가 다시 부름. 이번 시도에서 받은 글은 지움
+          stepBuf = "";
+          patchLast((m) => ({ ...m, live: "", think: "", draft: "", log: (m.log || "").slice(0, m.logMark ?? m.log.length) + "(모델 호출이 끊겨 다시 시도…)\n" }));
         }
         else if (ev.t === "line") {
           // [Observation] 은 여러 줄로 올 수 있음 → 다음 "--- Step" 줄 전까지 이어지는 줄도 로그에 붙임
@@ -236,11 +278,11 @@ export default function App() {
           if (vis) setArt({ kind: artKind(vis.path), title: baseName(vis.path), path: vis.path, code: artKind(vis.path) === "doc" ? null : vis.content });
         }
         else if (ev.t === "end")
-          patchLast((m) => ({ ...m, live: "", text: ev.final || m.live || "작업이 도중에 멈췄습니다. 작업 과정을 확인하고 \"이어서 해줘\"라고 해 보세요." }));
+          patchLast((m) => ({ ...m, live: "", think: "", draft: "", text: ev.final || m.live || "작업이 도중에 멈췄습니다. 작업 과정을 확인하고 \"이어서 해줘\"라고 해 보세요." }));
       }, ac.signal);
     } catch (e) {
       if (e.name !== "AbortError") setErr(e.message);
-      else patchLast((m) => ({ ...m, text: m.text || m.live || "(중단됨)", live: "" }));
+      else patchLast((m) => ({ ...m, text: m.text || m.live || "(중단됨)", live: "", think: "", draft: "" }));
     } finally {
       patchLast((m) => (m.role === "assistant" && !m.end ? { ...m, end: Date.now() } : m));
       setBusy(false);
@@ -541,6 +583,7 @@ export default function App() {
                 return (
                   <div key={i} className="turn assistant">
                     <WorkLog m={m} running={running} />
+                    {running && !m.live && <LiveThink m={m} />}
                     {shownText ? (
                       <div className={"prose" + (running && m.live ? " streaming" : "")}>
                         <Markdown text={shownText} sources={m.sources} onOpen={setArt} />
@@ -580,7 +623,7 @@ export default function App() {
                           </>
                         )}
                         <VersionNav m={m} disabled={busy} onSwitch={(k) => switchTo(i, k)} />
-                        <span className="meta">{m.step ? `${m.step}단계 · ` : ""}<Elapsed start={m.start} end={m.end} /></span>
+                        <span className="meta">{m.ttft ? `첫 글자 ${fmtSec(m.ttft)} · ` : ""}{m.step ? `${m.step}단계 · ` : ""}<Elapsed start={m.start} end={m.end} /></span>
                       </div>
                     )}
                   </div>

@@ -463,36 +463,64 @@ CALL_TIMEOUT = int(os.environ.get("AGENT_TIMEOUT", "180"))  # reasoning 모델(R
 JSON_MODE = os.environ.get("AGENT_JSON") == "1"  # 확장이 켜면 토큰을 \x1e JSON 라인으로 실시간 스트리밍
 
 
+_EMIT_LOCK = threading.Lock()  # 본 루프(토큰)와 시간 초과 뒤에도 도는 실행 스레드(출처·그림 설명)가 한 줄을 섞어 쓰지 않게
+
+
 def emit(obj):
     if JSON_MODE:  # 실행 중인 코드 안에서 불려도 관찰 버퍼가 아니라 진짜 stdout 으로 (그림 설명 등이 바로 화면에)
         out = sys.stdout.real if isinstance(sys.stdout, _ThreadOut) else sys.stdout
-        out.write("\x1e" + json.dumps(obj, ensure_ascii=False) + "\n")
-        out.flush()
+        with _EMIT_LOCK:
+            out.write("\x1e" + json.dumps(obj, ensure_ascii=False) + "\n")
+            out.flush()
 
 
 def call_ollama(messages):
-    # JSON_MODE면 stream=True로 토큰을 실시간 받아 확장에 한 글자씩 흘려보낸다(한 번에 안 나오게).
+    # JSON_MODE면 stream=True로 토큰을 실시간 받아 화면에 흘려보낸다 (표시 전용 — 돌려주는 값은 content 전체로 예전과 같음).
+    # 이벤트: think(생각 토큰) · tok(답 토큰) — 약 50ms 씩 묶어 보냄 (토큰마다 한 줄이면 줄 수가 너무 많음), 첫 조각은 바로.
+    # 도중에 끊기면 gen_reset 을 보내 화면이 이번 단계의 반쯤 쓴 글을 지우게 하고 예외를 그대로 올림 (run 의 3회 재시도)
     # keep_alive: 모델을 30분 메모리에 상주 → 매 요청마다 17GB 재로드(60초) 방지
     body = json.dumps({"model": MODEL, "messages": messages, "stream": JSON_MODE, "keep_alive": "30m",
                        "options": {"temperature": 0.2, "num_ctx": int(os.environ.get("AGENT_NUM_CTX", "8192"))}}).encode()
     req = urllib.request.Request(OLLAMA, data=body, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=CALL_TIMEOUT) as r:
-        if not JSON_MODE:
+    if not JSON_MODE:
+        with urllib.request.urlopen(req, timeout=CALL_TIMEOUT) as r:
             return json.load(r)["message"]["content"]
-        full = ""
-        for raw in r:
-            raw = raw.strip()
-            if not raw:
-                continue
-            o = json.loads(raw)
-            tok = o.get("message", {}).get("content", "")
-            if tok:
+    import time
+    full, pend, last = "", {"think": "", "tok": ""}, 0.0
+
+    def _flush():
+        for k in ("think", "tok"):
+            if pend[k]:
+                emit({"t": k, "d": pend[k]})
+                pend[k] = ""
+
+    try:
+        with urllib.request.urlopen(req, timeout=CALL_TIMEOUT) as r:
+            for raw in r:
+                raw = raw.strip()
+                if not raw:
+                    continue
+                o = json.loads(raw)
+                if o.get("error"):
+                    raise RuntimeError(f"ollama: {o['error']}")
+                msg = o.get("message", {})
+                th, tok = msg.get("thinking") or "", msg.get("content") or ""
+                if tok and pend["think"]:
+                    _flush()  # 생각 → 답 순서 유지
+                pend["think"] += th
+                pend["tok"] += tok
                 full += tok
-                emit({"t": "tok", "d": tok})
-            if o.get("done"):
-                break
-        emit({"t": "gen_done"})
-        return full
+                if (th or tok) and time.time() - last >= 0.05:
+                    _flush()
+                    last = time.time()
+                if o.get("done"):
+                    break
+        _flush()
+    except Exception:
+        emit({"t": "gen_reset"})
+        raise
+    emit({"t": "gen_done"})
+    return full
 
 
 def extract_code(text):

@@ -167,6 +167,18 @@ a { color: inherit; }
   font: 12.5px/1.55 var(--mono); color: var(--text2); white-space: pre-wrap; word-break: break-word;
 }
 
+/* 모델이 지금 쓰는 글 (생각·중간 단계) — 작고 흐리게. 접힌 상태는 마지막 3줄만 */
+.livethink { margin: -6px 0 14px; color: var(--dim); }
+.livethink-head { display: inline-flex; align-items: center; gap: 8px; padding: 2px 0; border: 0; background: transparent; color: var(--dim); font-size: 12.5px; }
+.livethink .chev { display: inline-flex; transition: transform 0.15s; }
+.livethink.open .chev { transform: rotate(90deg); }
+.spinner.sm { width: 11px; height: 11px; border-width: 1.5px; }
+.livethink-body {
+  margin: 4px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--border); max-height: calc(3 * 1.5em); overflow: hidden;
+  font: 12px/1.5 var(--sans); color: var(--faint); white-space: pre-wrap; word-break: break-word;
+}
+.livethink.open .livethink-body { max-height: 40vh; overflow-y: auto; }
+
 /* 결과 그림 */
 .prose + .gallery, .prose + .file-card { margin-top: 14px; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin: 0 0 14px; }
