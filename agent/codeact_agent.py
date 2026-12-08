@@ -462,7 +462,7 @@ print(open('target.py', encoding='utf-8').read())
 ```
 (next turn: write the FULL modified content back in one block, then re-read and print to confirm the change is there.)
 
-Example 2 (값만 구하면 끝나는 질문 — 한 번에 끝냄):
+Example 2 (값만 구하면 끝나는 질문 — 한 번에 끝냄. 형식만 참고하고 날짜·문장은 베끼지 마라):
 Task: 1985년 11월 20일생은 지금 만 몇 살이야?
 Thought: 1) 오늘 날짜로 만 나이 계산 2) final_answer 로 바로 답
 ```python
@@ -611,6 +611,7 @@ def _final_answer(text=""):
 
 
 # final_answer 를 같은 코드에서 쓰면 안 되는 도구 (바깥 자료·파일·그림을 읽음 → 결과를 먼저 봐야 함. 파일 쓰기는 검증이 필요)
+_FA_EXAMPLE_MARKS = ("1985", "새해까지")  # 프롬프트의 final_answer 예시에만 있는 말 — 답에 있고 질문에 없으면 예시를 베낀 것
 _FA_TOOLS = re.compile(r"\b(get_weather|web_search|fetch_url|image_search|see_image|ocr|read_file|grep_code|search_codebase|run_py|use_skill|open|make_pdf|save_skill)\s*\(")
 
 
@@ -847,7 +848,12 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
             # 같은 코드에서 자료를 가져오는 도구를 불렀으면 = 결과 모양·값을 보기 전에 쓴 답 (평가: 날씨 dict 를 짐작해
             # "내일 비 없음" 이라고 틀린 답, dict 를 그대로 붙인 답) → 받지 않고 다음 단계에서 결과를 보고 FINAL 하게 함
             blind = _FA_TOOLS.search(code)
-            if blind:
+            # 프롬프트 예시를 그대로 베낀 답 (평가: 고양이 사진 검색 뒤 '1985년 11월 20일생은 만 41세' 를 답으로 냄) → 받지 않음
+            copied = [m for m in _FA_EXAMPLE_MARKS if m in fa and m not in task]
+            if copied:
+                obs += ("\n(final_answer was NOT accepted: it copies the prompt's example, not the user's task. "
+                        "Answer the user's actual request with FINAL.)")
+            elif blind:
                 obs += (f"\n(final_answer was NOT accepted: this code called {blind.group(1)}() and wrote the answer before "
                         "seeing its result. If the result is not shown above, print it; then answer with FINAL.)")
             elif fa and not is_failure(fa) and not re.search(r"(?i)\b\w+ error:", fa):
