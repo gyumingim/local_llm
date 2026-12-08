@@ -724,58 +724,93 @@ def finalize(messages, fallback):
     return ans
 
 
-# ── 빠른 길: 날씨·검색 질문은 코드가 자료를 먼저 가져오고 모델은 한 번만 불러 답을 쓰게 함 (단계 루프 생략).
-# 애매하거나(사진·첨부·계산·파일) 자료를 못 가져오면 None → 기존 단계 루프로 넘어감. AGENT_FAST=0 으로 끔.
-_CITY = {"서울": "Seoul", "부산": "Busan", "대구": "Daegu", "인천": "Incheon", "광주": "Gwangju", "대전": "Daejeon", "울산": "Ulsan",
-         "세종": "Sejong", "수원": "Suwon", "성남": "Seongnam", "고양": "Goyang", "용인": "Yongin", "창원": "Changwon", "청주": "Cheongju",
-         "전주": "Jeonju", "천안": "Cheonan", "포항": "Pohang", "제주": "Jeju", "강릉": "Gangneung", "춘천": "Chuncheon", "원주": "Wonju",
-         "구미": "Gumi", "김해": "Gimhae", "경주": "Gyeongju", "여수": "Yeosu", "목포": "Mokpo", "순천": "Suncheon", "안동": "Andong",
-         "진주": "Jinju", "속초": "Sokcho", "도쿄": "Tokyo", "오사카": "Osaka", "후쿠오카": "Fukuoka", "베이징": "Beijing",
-         "상하이": "Shanghai", "뉴욕": "New York", "런던": "London", "파리": "Paris", "방콕": "Bangkok", "다낭": "Da Nang",
-         "하노이": "Hanoi", "타이베이": "Taipei", "홍콩": "Hong Kong", "싱가포르": "Singapore", "시드니": "Sydney", "LA": "Los Angeles"}
-_SKIP = re.compile(r"사진|이미지|그림|짤|첨부|파일|코드|OCR|문제 ?풀|기억해|remember|\.py\b|\.pdf\b")
-_WEATHER = re.compile(r"날씨|기온|온도|우산|미세먼지|비 ?(와|올|오|내)|눈 ?(와|올|오|내)|weather", re.I)
-_SEARCH = re.compile(r"최신|요즘|최근|현재|지금|오늘|어제|이번 ?주|올해|뉴스|소식|가격|시세|주가|환율|누구|대통령|총리|대표|버전|출시|"
-                     r"발표|몇 ?살|나이|결과|순위|우승|일정|언제|어디서|얼마|latest|news|price|who is", re.I)
-_CALC = re.compile(r"며칠|D-?day|일 ?(뒤|후|전)|요일|남았|계산|더하|빼|곱|나누|[0-9]\s*[-+*/×÷]\s*[0-9]|단위|변환|환산", re.I)
+# ── 빠른 길: 모델에게 짧게(생각 모드 끔) "이 질문을 어떻게 처리할지" 먼저 물어 보고,
+#   날씨·검색이면 코드가 자료를 먼저 가져와 모델을 한 번만 불러 답, 바로 답할 질문이면 한 번에 답.
+#   사진·계산·파일·여러 단계(agent) 이거나 판단·자료 가져오기가 실패하면 None → 기존 단계 루프. AGENT_FAST=0 으로 끔.
+#   _route 는 판단만 하는 자리라 나중에 다른 판단 모델(예: Jev)로 바꿔 끼울 수 있음.
+_ROUTE_SYS = (
+    "너는 질문 분류기다. 사용자 질문을 보고 JSON 하나만 출력한다: "
+    '{"route": "answer|weather|search|agent", "city": "", "query": ""}\n'
+    "- weather: 날씨·기온·비/눈·우산·미세먼지 질문. city 에 영어 도시 이름 (서울→Seoul, 부산→Busan). 장소가 없으면 이전 대화의 장소, 그것도 없으면 Seoul.\n"
+    "- search: 너의 학습 지식이 낡았을 수 있는 것 — 최신·현재·요즘 정보, 뉴스, 가격·시세·환율·주가, 실존 인물·회사·제품의 현재 상태, "
+    "버전·출시·발표, 경기 결과·순위·일정, 오늘/최근 일어난 일. 확실히 안다고 생각해도 이런 것은 search 다. "
+    "query 에 검색어를 짧게 (핵심어 + 필요하면 연도). 기억 속 제품 모델명·숫자를 검색어에 넣지 마라.\n"
+    "- agent: 계산·날짜/나이/D-day·단위 변환, 사진·이미지·그림 찾기나 보기, 첨부 파일·OCR·문제 풀기, 기억해 달라는 요청, 여러 단계 작업.\n"
+    "- answer: 잡담·인사, 변하지 않는 상식·개념 설명, 번역, 글 다듬기·작성, 조언.\n"
+    "애매하면 agent. JSON 외에는 아무것도 쓰지 마라.")
+
+
+def _quick_call(messages, num_predict=80):
+    """생각 모드 끄고 짧게 부르는 모델 호출 (판단용, 화면에 안 흘림)"""
+    body = {"model": MODEL, "messages": messages, "stream": False, "think": False, "format": "json", "keep_alive": "30m",
+            "options": {"temperature": 0, "num_predict": num_predict, "num_ctx": int(os.environ.get("AGENT_NUM_CTX", "8192"))}}
+    for _ in range(2):
+        try:
+            req = urllib.request.Request(OLLAMA, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.load(r)["message"]["content"]
+        except urllib.error.HTTPError as e:
+            if "think" in body and "think" in e.read().decode("utf-8", "replace").lower():
+                body.pop("think")  # think 옵션을 못 받는 모델 → 빼고 다시
+                continue
+            raise
+    return ""
+
+
+def _route(task, hist):
+    try:
+        ctx = f"[이전 대화 끝부분]\n{hist[-600:]}\n\n" if hist else ""
+        out = _quick_call([{"role": "system", "content": _ROUTE_SYS},
+                           {"role": "user", "content": f"{ctx}질문: {task}"}])
+        r = json.loads(out)
+        return r if isinstance(r, dict) and r.get("route") in ("answer", "weather", "search", "agent") else None
+    except Exception as e:
+        _debug(f"route 실패: {e}")
+        return None
 
 
 def _fast_path(task, ctx):
-    if os.environ.get("AGENT_FAST", "1") == "0" or os.environ.get("AGENT_ATTACH", "").strip() or _SKIP.search(task):
+    if os.environ.get("AGENT_FAST", "1") == "0" or os.environ.get("AGENT_ATTACH", "").strip():
         return None
-    if _WEATHER.search(task):
-        city = next((en for ko, en in _CITY.items() if ko in task), None)
-        if city is None:
-            m = re.search(r"([가-힣A-Za-z]{2,10}?)(?:의|에|은|는)?\s*(?:오늘|내일|모레|지금|현재)?\s*날씨", task)
-            city = m.group(1) if m and m.group(1) not in ("오늘", "내일", "모레", "지금", "현재", "요즘") else "Seoul"
-        data = _get_weather(city)
+    import time as _t
+    t0 = _t.time()
+    r = _route(task, os.environ.get("AGENT_HISTORY", "").strip())
+    _debug(f"route {r} {_t.time() - t0:.1f}s")
+    if not r or r["route"] == "agent":
+        return None
+    src = ""
+    if r["route"] == "weather":
+        data = _get_weather((r.get("city") or "Seoul").strip())
         if isinstance(data, str):  # weather error → 단계 루프에서 다시
             return None
-        src = "[날씨 자료 — Open-Meteo]\n" + json.dumps(data, ensure_ascii=False, indent=1)
-    elif _SEARCH.search(task) and not _CALC.search(task):
-        res = _web_search(task, k=5)
+        src = "[날씨 자료 — Open-Meteo]\n" + json.dumps(data, ensure_ascii=False, indent=1) + "\n\n"
+    elif r["route"] == "search":
+        q = (r.get("query") or task).strip()
+        res = _web_search(q, k=5)
         if isinstance(res, str) or not res:
             return None
-        src = "[검색 결과]\n" + "\n".join(f"- {r['title']} ({r['url']}): {r['content']}" for r in res)
+        src = f"[검색 결과 — 검색어: {q}]\n" + "\n".join(f"- {x['title']} ({x['url']}): {x['content']}" for x in res)
         import threading
         page = {}
-        top = next((r["url"] for r in res if r.get("url") and not _SERP.match(r["url"])), None)
-        if top:  # 맨 위 페이지 본문 조금 (느리면 스니펫만으로)
+        top = next((x["url"] for x in res if x.get("url") and not _SERP.match(x["url"])), None)
+        if top:  # 맨 위 페이지 본문 조금 (8초 안에 못 읽으면 스니펫만으로)
             th = threading.Thread(target=lambda: page.update(t=_fetch_url(top, 2500)), daemon=True)
             th.start()
             th.join(8)
             t = page.get("t")
             if isinstance(t, str) and not t.startswith("fetch error"):
                 src += f"\n\n[맨 위 페이지 본문 일부 — {top}]\n{t}"
-    else:
-        return None
+        src += "\n\n"
     emit({"t": "step", "n": 1})
     emit({"t": "finalizing"})  # 화면: 이 다음 토큰은 곧바로 답 말풍선으로
-    prompt = (f"{ctx}{src}\n\n사용자 질문: {task}\n\n"
-              "위 자료만 근거로 한국어로 짧고 정확하게 답하라. 자료에 없는 내용은 지어내지 말고 '확인하지 못했다'고 말하라. "
-              "검색 자료를 썼으면 끝에 출처를 [제목](주소) 로 1~2개 적어라. 코드·Thought·계획은 쓰지 마라.")
+    if src:
+        rule = ("위 자료만 근거로 한국어로 짧고 정확하게 답하라. 자료에 없는 내용은 지어내지 말고 '확인하지 못했다'고 말하라. "
+                "검색 자료를 썼으면 끝에 출처를 [제목](주소) 로 1~2개 적어라.")
+    else:
+        rule = "한국어로 자연스럽고 짧게 답하라. 확실하지 않은 사실은 지어내지 마라."
+    prompt = f"{ctx}{src}사용자 질문: {task}\n\n{rule} 코드·Thought·계획은 쓰지 마라."
     try:
-        out = call_ollama([{"role": "system", "content": "너는 개인 비서다. 주어진 자료로 사용자 질문에 바로 답한다."},
+        out = call_ollama([{"role": "system", "content": "너는 사용자의 개인 비서다. 사용자 질문에 바로 답한다."},
                            {"role": "user", "content": prompt}])
     except Exception:
         return None
@@ -783,7 +818,7 @@ def _fast_path(task, ctx):
     ans = re.sub(r"(?is)^\s*thought:\s*", "", ans).strip()
     if not ans or "```" in ans:
         return None
-    print(f"\n--- Step 1 (fast) ---\n{src[:500]}")
+    print(f"\n--- Step 1 (fast: {r['route']}) ---\n{src[:500]}")
     print("FINAL: " + ans.replace("\n", " "))
     return ans
 
