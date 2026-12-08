@@ -6,6 +6,7 @@
 # - /ws/...     : workspace 를 정적 파일로 (HTML 결과물 미리보기 — 격리된 sandbox 로만 실행)
 # - /api/memory : 에이전트가 remember() 로 저장한 기억 보기·지우기
 # - /api/stop/{run_id} : 실행 중인 에이전트 중단
+# - /api/events, /api/alarms (GET·POST·PATCH·DELETE), /api/alarms/upcoming?hours=48 : 일정·알람 (data/calendar.json)
 # 실행: cd web/backend && uvicorn main:app --port 8010
 import base64
 import json
@@ -38,6 +39,8 @@ DOC_EXT = (".pdf", ".csv", ".tsv", ".xlsx", ".xls", ".docx", ".pptx", ".hwp", ".
 FEEDBACK_FILE = os.path.join(ROOT, "agent", "feedback.jsonl")  # 답 평가 (좋아요·싫어요) — 나중에 모델 개선 자료
 sys.path.insert(0, os.path.join(ROOT, "agent"))
 import file_tools  # noqa: E402  여러 형식 미리보기 (에이전트와 같은 코드)
+import calendar_store  # noqa: E402  일정·알람 저장소 (에이전트와 같은 코드·같은 파일)
+from datetime import datetime  # noqa: E402
 MAX_UPLOAD = 20 * 1024 * 1024
 
 app = FastAPI(title="local_llm web")
@@ -194,6 +197,96 @@ def delete_memory(idx: int):
     with open(MEMORY_FILE, "w", encoding="utf-8") as fh:
         json.dump(items, fh, ensure_ascii=False, indent=1)
     return {"items": items}
+
+
+# ── 일정·알람 (agent/calendar_store.py — 에이전트와 같은 파일 data/calendar.json) ──
+# 시각은 모두 이 PC 현지 시각 "YYYY-MM-DDTHH:MM". 나중에 안드로이드 앱(Capacitor)이 네이티브 알람을 거는 데 씀 → 모양을 바꾸지 말 것
+class EventIn(BaseModel):
+    title: str | None = None
+    start: str | None = None
+    end: str | None = None
+    all_day: bool | None = None
+    note: str | None = None
+    remind_min: int | None = None
+
+
+class AlarmIn(BaseModel):
+    time: str | None = None
+    label: str | None = None
+    repeat: str | None = None  # none | daily | weekdays | weekly
+    days: list[int] | None = None  # weekly 요일 (0=월 … 6=일)
+    enabled: bool | None = None
+
+
+def _cal_call(fn, *a, **kw):
+    try:
+        return fn(*a, **kw)
+    except (ValueError, TypeError, KeyError) as e:
+        raise HTTPException(400, f"값이 잘못됨: {e}")
+    except TimeoutError as e:
+        raise HTTPException(503, str(e))
+
+
+@app.get("/api/events")
+def events_list(start: str | None = None, end: str | None = None):
+    return {"events": _cal_call(calendar_store.list_events, start, end)}
+
+
+@app.post("/api/events")
+def events_add(ev: EventIn):
+    if not ev.start:
+        raise HTTPException(400, "start 가 필요함")
+    return _cal_call(calendar_store.add_event, **ev.model_dump(exclude_none=True))
+
+
+@app.patch("/api/events/{eid}")
+def events_patch(eid: str, ev: EventIn):
+    out = _cal_call(calendar_store.update_event, eid, **ev.model_dump(exclude_unset=True))
+    if out is None:
+        raise HTTPException(404, "없는 일정")
+    return out
+
+
+@app.delete("/api/events/{eid}")
+def events_delete(eid: str):
+    if not _cal_call(calendar_store.delete_event, eid):
+        raise HTTPException(404, "없는 일정")
+    return {"ok": True}
+
+
+@app.get("/api/alarms")
+def alarms_list():
+    return {"alarms": _cal_call(calendar_store.list_alarms)}
+
+
+@app.get("/api/alarms/upcoming")
+def alarms_upcoming(hours: float = 48, past_min: int = 0):
+    """hours 안에 울릴 알람(반복 펼침)과 일정 알림 — [{kind: alarm|event, id, label, fire_at, epoch, ...}]
+    past_min: 이만큼 지난 것도 포함 (웹 화면이 놓친 알람을 울리는 데 씀)"""
+    hours = max(0.0, min(hours, 24 * 31))
+    return {"now": calendar_store.fmt_dt(datetime.now()), "items": _cal_call(calendar_store.upcoming, hours, max(0, min(past_min, 1440)))}
+
+
+@app.post("/api/alarms")
+def alarms_add(a: AlarmIn):
+    if not a.time:
+        raise HTTPException(400, "time 이 필요함")
+    return _cal_call(calendar_store.add_alarm, **a.model_dump(exclude_none=True))
+
+
+@app.patch("/api/alarms/{aid}")
+def alarms_patch(aid: str, a: AlarmIn):
+    out = _cal_call(calendar_store.update_alarm, aid, **a.model_dump(exclude_unset=True))
+    if out is None:
+        raise HTTPException(404, "없는 알람")
+    return out
+
+
+@app.delete("/api/alarms/{aid}")
+def alarms_delete(aid: str):
+    if not _cal_call(calendar_store.delete_alarm, aid):
+        raise HTTPException(404, "없는 알람")
+    return {"ok": True}
 
 
 @app.post("/api/agent")

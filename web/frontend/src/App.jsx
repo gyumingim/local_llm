@@ -6,6 +6,7 @@ import {
 import { Markdown } from "./render.jsx";
 import ArtifactPanel from "./Artifact.jsx";
 import { Lightbox, ProjectModal, Settings } from "./Modals.jsx";
+import { AlarmRinger, CalIcon, CalendarPanel } from "./Calendar.jsx";
 
 const STYLES = {
   "": { label: "기본 스타일", text: "" },
@@ -127,6 +128,8 @@ export default function App() {
   const [q, setQ] = useState(""); // 대화 검색
   const [rename, setRename] = useState(null); // {id, text}
   const [listening, setListening] = useState(false);
+  const [cal, setCal] = useState(false); // 캘린더·알람 창
+  const [calBump, setCalBump] = useState(0); // 에이전트가 일정·알람을 바꾸면 +1 → 창·알람 목록 다시 읽음
   const abortRef = useRef(null);
   const runIdRef = useRef(null);
   const bottomRef = useRef(null);
@@ -279,6 +282,7 @@ export default function App() {
             return { ...m, sources: [...(m.sources || []), ...ev.items.filter((s) => s.url && !have.has(s.url) && have.add(s.url))] };
           });
         else if (ev.t === "caption") patchLast((m) => ({ ...m, captions: { ...(m.captions || {}), [ev.path]: { text: ev.text, source: ev.source } } }));
+        else if (ev.t === "calendar") setCalBump((n) => n + 1);
         else if (ev.t === "memory") patchLast((m) => ({ ...m, memory: [...(m.memory || []), ev.text] }));
         else if (ev.t === "files") {
           const files = ev.files.filter((f) => !f.path.startsWith("uploads/")); // 올린 첨부는 다시 안 보여 줌
@@ -512,6 +516,7 @@ export default function App() {
           {recent.map(convItem)}
           {shownConvs.length === 0 && <div className="side-empty">{q ? "검색 결과가 없습니다" : "아직 대화가 없습니다"}</div>}
         </nav>
+        <button className="side-foot cal-open" onClick={() => { setCal(true); if (window.innerWidth <= 900) setSide(false); }} title="일정·알람">{CalIcon}<span>캘린더 · 알람</span></button>
         <button className="side-foot" onClick={() => setModal("settings")} title="공통 지침·기억 설정">{Icon.gear}<span>설정 · 지침 · 기억</span></button>
       </aside>
       {side && <div className="scrim" onClick={() => setSide(false)} />}
@@ -524,6 +529,7 @@ export default function App() {
             {project && <span className="proj-chip">{Icon.folder}{project.name}</span>}
             {empty ? "" : curConv?.title || msgs.find((m) => m.role === "user")?.text.slice(0, 40)}
           </div>
+          <button className="icon-btn" onClick={() => setCal(true)} title="캘린더 · 알람">{CalIcon}</button>
           {!empty && <button className="icon-btn" onClick={exportChat} title="마크다운으로 내보내기" disabled={busy}>{Icon.export}</button>}
         </header>
 
@@ -532,7 +538,7 @@ export default function App() {
             <h1><span className="spark">{Icon.spark}</span>{project ? project.name : greet}</h1>
             {composer}
             <div className="chips">
-              {["오늘 서울 날씨 어때", "벽돌깨기 게임 HTML 로 만들어줘", "회의록 한글(hwpx) 문서로 만들어줘", "최신 파이썬 버전 웹에서 찾아줘"].map((s) => (
+              {["오늘 서울 날씨 어때", "벽돌깨기 게임 HTML 로 만들어줘", "회의록 한글(hwpx) 문서로 만들어줘", "최신 파이썬 버전 웹에서 찾아줘", "내일 3시 치과 일정 넣어줘"].map((s) => (
                 <button key={s} className="chip" onClick={() => { setInput(s); taRef.current?.focus(); }}>{s}</button>
               ))}
             </div>
@@ -654,6 +660,8 @@ export default function App() {
       {modal?.project && (
         <ProjectModal project={modal.project} onSave={saveProject} onDelete={deleteProject} onClose={() => setModal(null)} />
       )}
+      {cal && <CalendarPanel bump={calBump} onClose={() => setCal(false)} />}
+      <AlarmRinger bump={calBump} />
       {drag && <div className="dropzone">여기에 파일을 놓으세요</div>}
     </div>
   );

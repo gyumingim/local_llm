@@ -450,3 +450,60 @@ a { color: inherit; }
   .composer-row .model { max-width: 110px; }
 }
 .conv .pin-mark, .conv .conv-btns { flex: none; }
+
+/* ── 캘린더 · 알람 ─────────────────────────────── */
+.side-foot.cal-open + .side-foot { border-top: 0; }
+.cal-panel { width: min(640px, 100%); }
+.cal-tabs { flex: 1; display: flex; gap: 4px; }
+.cal-tabs button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 6px 12px; border-radius: 9px; color: var(--dim); font-size: 15px; }
+.cal-tabs button.on { background: var(--hover); color: var(--text); font-weight: 600; }
+.btn.sm { padding: 4px 10px; font-size: 12.5px; }
+.cal-nav { display: flex; align-items: center; gap: 6px; margin: 12px 0 8px; }
+.cal-nav span { font-family: var(--serif); font-size: 18px; min-width: 120px; text-align: center; }
+.cal-nav .btn { margin-left: auto; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-wd { text-align: center; font-size: 12px; color: var(--dim); padding: 2px 0; }
+.cal-cell { aspect-ratio: 1 / 0.82; border: 0; border-radius: 10px; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 5px 0 0; gap: 3px; -webkit-tap-highlight-color: transparent; }
+.cal-cell:hover { background: var(--hover); }
+.cal-num { font-size: 14px; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; }
+.cal-cell.out { opacity: 0.38; }
+.sun, .cal-cell.sun .cal-num { color: #c0503a; }
+.sat, .cal-cell.sat .cal-num { color: #3e6fc2; }
+.cal-cell.today .cal-num { background: var(--accent); color: #fff; font-weight: 600; }
+.cal-cell.sel { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--border-strong); }
+.cal-dots { display: flex; gap: 3px; }
+.cal-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.cal-item b { font-variant-numeric: tabular-nums; font-size: 13.5px; min-width: 64px; }
+.cal-item.alarm .al-time { font-size: 20px; font-weight: 500; min-width: 66px; }
+.cal-item.off { opacity: 0.5; }
+.cal-form { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.cal-form-row { display: flex; gap: 8px; align-items: center; }
+.cal-form-row .ins { flex: 1; min-width: 0; }
+.cal-form .ins { padding: 8px 10px; font-size: 16px; } /* 16px 이상: 휴대폰에서 누를 때 화면 확대 방지 */
+.cal-form-row .btn { flex: none; padding: 9px 16px; }
+.cal-days { display: flex; gap: 6px; flex-wrap: wrap; }
+.cal-days button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); }
+.cal-days button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.cal-foot-btns { display: flex; gap: 6px; flex: none; }
+.switch { position: relative; width: 40px; height: 24px; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+.switch i { position: absolute; inset: 0; border-radius: 12px; background: var(--border-strong); transition: background 0.15s; cursor: pointer; }
+.switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.switch input:checked + i { background: var(--accent); }
+.switch input:checked + i::after { transform: translateX(16px); }
+.ring-back { z-index: 40; }
+.modal.ring { width: min(340px, 100%); text-align: center; padding: 26px 22px 20px; }
+.ring-ico { color: var(--accent); display: flex; justify-content: center; }
+.ring-ico svg { width: 40px; height: 40px; animation: ring-shake 0.9s ease-in-out infinite; }
+.ring-time { font-size: 44px; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1.2; margin-top: 6px; }
+.ring-label { font-family: var(--serif); font-size: 19px; margin: 4px 0 8px; word-break: break-word; }
+.ring-btns { display: flex; gap: 10px; margin-top: 14px; }
+.ring-btns .btn { flex: 1; padding: 12px; font-size: 15px; }
+@keyframes ring-shake { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-14deg); } 40% { transform: rotate(12deg); } 60% { transform: rotate(-8deg); } 80% { transform: rotate(5deg); } }
+@media (prefers-reduced-motion: reduce) { .ring-ico svg { animation: none; } }
+@media (max-width: 600px) {
+  .modal-back:has(.cal-panel) { padding: 0; }
+  .cal-panel { width: 100%; height: 100%; max-height: none; border-radius: 0; border: 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); }
+  .cal-cell { aspect-ratio: 1 / 0.95; }
+  .modal-row.bottom { flex-direction: column; align-items: stretch; gap: 8px; }
+}

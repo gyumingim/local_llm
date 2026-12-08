@@ -22,3 +22,6 @@ PROJECT_MAP.md
 web/frontend/node_modules/
 web/frontend/dist/
 agent/feedback.jsonl
+
+# 일정·알람 저장 파일 (개인 자료)
+data/

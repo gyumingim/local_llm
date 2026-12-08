@@ -424,7 +424,7 @@ Helpers already available (call directly, no import needed):
 - image_search(query, k=3) -> 이미지를 찾아 images/ 에 내려받고 [{path, title, source, desc}] 를 돌려줌 (path 예: 'images/고양이_1.jpg', 그대로 쓰면 됨) (비전 모델이 검색어와 안 맞는 그림은 걸러 냄). 내려받은 그림은 사용자 화면에 자동으로 보인다. "~ 이미지/사진 찾아줘" 는 사이트 링크를 주지 말고 이것을 써라. 답에는 각 그림의 desc 와 출처 [제목](source) 를 적고, 그림 파일 경로·![]() 는 적지 마라
 - 이전 대화에서 만든·찾은 파일이 지금도 있다고 가정하거나 파일 이름을 짐작하지 마라. 그림은 아래 [지금 images/ 에 있는 그림] 목록의 이름만 쓰고, 목록이 없거나 원하는 그림이 없으면 image_search 로 다시 찾아라. 다른 파일은 os.listdir() 로 실제 이름을 먼저 확인하라
 - remember(fact) -> 사용자에 대해 계속 기억할 사실 저장 (다음 대화부터 자동 반영). 사용자가 "기억해"라고 하거나 이름·선호·환경처럼 계속 쓸 정보를 알려 주면 써라
-- 너에게는 달력·알람·푸시 알림 도구가 없다 (정해진 시각에 먼저 말을 걸 수 없다). 일정·알림·알람 요청("~시에 알려줘", "깨워줘", "캘린더에 추가해")은 remember("<날짜 시각 내용>") 로 기억만 해 두고, FINAL 에서 "기억해 두었지만 그 시각에 먼저 알려 드릴 수는 없으니 폰 알람도 맞춰 주세요" 처럼 정직하게 말하라. "알림을 설정했다/캘린더에 추가했다" 고 말하지 말고, 이를 위해 .ics·.py 같은 파일을 만들지 마라. 일정을 물으면 기억하는 것에서만 답하고, 없으면 저장된 일정이 없다고 말하라
+- 일정·알람은 이 도구로 (remember 나 .ics·.py 파일 말고): add_event(title, start, remind_min=None) · list_events(start_date, end_date) · set_alarm(time, label="", repeat="none") · list_alarms(). 시각은 위 [지금] 기준 절대 시각 "YYYY-MM-DDTHH:MM", repeat 는 none|daily|weekdays. 알람·알림은 사용자의 웹 화면이 열려 있을 때 울린다
 - 웹페이지·게임·계산기 화면 등 브라우저에서 보는 결과물을 원하면 CSS·JS 를 모두 넣은 단일 .html 파일로 저장하라 (외부 파일·CDN 없이) — 사용자 화면 오른쪽 미리보기 창에서 바로 실행된다
 - read_file(path) -> 어떤 형식이든 글로 읽기: txt·md·csv·tsv·json·코드, pdf, docx, pptx, xlsx·xls, 한글 hwp·hwpx. 첨부 파일(uploads/)은 먼저 이걸로 읽고 답하라
 - 파일 만들기·고치기 (결과 파일은 사용자가 화면에서 내려받는다. 원본 첨부는 덮어쓰지 말고 새 이름으로 저장):
@@ -626,7 +626,7 @@ def _final_answer(text=""):
 
 # final_answer 를 같은 코드에서 쓰면 안 되는 도구 (바깥 자료·파일·그림을 읽음 → 결과를 먼저 봐야 함. 파일 쓰기는 검증이 필요)
 _FA_EXAMPLE_MARKS = ("1985", "새해까지")  # 프롬프트의 final_answer 예시에만 있는 말 — 답에 있고 질문에 없으면 예시를 베낀 것
-_FA_TOOLS = re.compile(r"\b(get_weather|web_search|fetch_url|image_search|see_image|ocr|read_file|grep_code|search_codebase|run_py|use_skill|open|make_pdf|save_skill)\s*\(")
+_FA_TOOLS = re.compile(r"\b(list_events|list_alarms|get_weather|web_search|fetch_url|image_search|see_image|ocr|read_file|grep_code|search_codebase|run_py|use_skill|open|make_pdf|save_skill)\s*\(")
 
 
 def execute(code, ns, timeout=25):
@@ -783,7 +783,270 @@ def _route(task, hist):
         return None
 
 
+# ── 일정·알람 (agent/calendar_store.py — 웹 백엔드와 같은 파일) ──
+import calendar_store as _cal  # noqa: E402  (같은 폴더)
+from datetime import datetime as _dtm, timedelta as _td  # noqa: E402
+
+_CAL_NOTE = "알람·알림은 웹 화면이 열려 있을 때 울려요."
+_AMPM = re.compile(r"오전|오후|아침|저녁|밤|새벽|낮|점심|정오|자정|(?i:\bam\b|\bpm\b)")
+_WAKE = re.compile(r"깨워|기상|일어나")
+
+
+def _date_table(days=14):
+    """도구 호출 프롬프트용 날짜표 — 9b 가 '다음주 화요일'·'모레' 의 날짜를 직접 셈하다 틀리지 않게"""
+    t = _dtm.now().date()
+    names = {0: "오늘", 1: "내일", 2: "모레"}
+    items = [f"{t + _td(days=i)}({_cal.WD[(t + _td(days=i)).weekday()]}){'=' + names[i] if i in names else ''}" for i in range(days)]
+    return "[날짜표] " + ", ".join(items) + "\n\n"
+
+
+def _cal_when(raw, task, kind, now):
+    """모델이 준 시각을 다듬음 → (datetime, 덧붙일 말). 실패하면 ValueError.
+    - 예시·자리표시를 베낀 값(YYYY 등)·엉뚱한 연도 막기
+    - '3시' 처럼 오전/오후 말이 없으면: 다가오는 쪽으로 (오늘이면 이미 지난 오전 대신 오후), 일정은 1~6시를 오후로"""
+    s = str(raw or "").strip()
+    if not s or re.search(r"[A-Za-z]{2,}", s.replace("T", " ").replace("Z", "")):
+        raise ValueError(f"시각 형식이 아님: {s!r}")
+    dt = _cal.parse_dt(s)
+    if not (now.year <= dt.year <= now.year + 1):
+        try:
+            dt = dt.replace(year=now.year)
+            if dt < now - _td(days=1):
+                dt = dt.replace(year=now.year + 1)
+        except ValueError:
+            raise ValueError(f"연도가 이상함: {s!r}")
+    note = ""
+    m = re.search(r"(\d{1,2})\s*시(?!간)", task) or re.search(r"(?<!\d)(\d{1,2}):(\d{2})", task)
+    h = int(m.group(1)) if m else 0
+    if m and not _AMPM.search(task) and 1 <= h <= 11 and dt.hour % 12 == h % 12 and len(s) > 10:
+        am, pm = dt.replace(hour=h), dt.replace(hour=h + 12)
+        wake = kind == "alarm" and _WAKE.search(task)
+        pref = am if (wake or h >= 7) else pm
+        if dt.date() == now.date():
+            if kind == "alarm":
+                cands = [am, am + _td(days=1)] if wake else [am, pm, am + _td(days=1)]
+                pick = next(c for c in cands if c > now)
+            else:
+                other = pm if pref is am else am
+                pick = pref if pref > now else (other if other > now else pref)
+        else:
+            pick = pref
+        dt = pick
+        note = f"'{h}시'는 {'오전' if dt.hour < 12 else '오후'} {h}시로 봤어요 (아니면 말씀해 주세요)."
+    if kind == "alarm" and dt <= now and dt.date() == now.date():
+        dt += _td(days=1)  # 이미 지난 시각의 한 번 알람 → 내일
+    return dt, note
+
+
+def _cal_add_event(title, start, end=None, remind_min=None, note="", all_day=None):
+    """namespace 에 주입 — 일정 저장 → 확인 문장"""
+    dt = _cal.parse_dt(start)
+    ev = _cal.add_event(title=title, start=dt, end=end, remind_min=remind_min, note=note,
+                        all_day=(len(str(start).strip()) == 10) if all_day is None else all_day)
+    emit({"t": "calendar"})
+    return f"일정에 넣음: {_cal.k_event(ev)}"
+
+
+def _cal_list_events(start_date=None, end_date=None):
+    """namespace 에 주입 — 기간 안 일정 (문장 목록)"""
+    return [_cal.k_event(e) for e in _cal.list_events(start_date, end_date)] or "저장된 일정 없음"
+
+
+def _cal_set_alarm(time, label="", repeat="none", days=None):
+    """namespace 에 주입 — 알람 저장 → 확인 문장"""
+    a = _cal.add_alarm(time=time, label=label, repeat=repeat, days=days or [])
+    emit({"t": "calendar"})
+    return f"알람 맞춤: {_cal.k_alarm(a)}"
+
+
+def _cal_list_alarms():
+    return [_cal.k_alarm(a) for a in _cal.list_alarms()] or "저장된 알람 없음"
+
+
+_CAL_TOOLS = ("add_event", "list_events", "delete_event", "set_alarm", "list_alarms", "change_alarm")
+
+
+def _cal_range(args, now):
+    """list_events 의 range → (시작 날짜, 끝 날짜, 이름)"""
+    t = now.date()
+    rng = str(args.get("range") or "").strip()
+    if rng == "내일":
+        return t + _td(days=1), t + _td(days=1), "내일"
+    if rng == "이번주":
+        mon = t - _td(days=t.weekday())
+        return mon, mon + _td(days=6), "이번 주"
+    if rng == "다음주":
+        mon = t - _td(days=t.weekday()) + _td(days=7)
+        return mon, mon + _td(days=6), "다음 주"
+    if rng == "이번달":
+        first = t.replace(day=1)
+        nxt = (first + _td(days=32)).replace(day=1)
+        return first, nxt - _td(days=1), f"{t.month}월"
+    if rng == "날짜" or args.get("start_date"):
+        try:
+            a = _cal.parse_dt(args.get("start_date")).date()
+            b = _cal.parse_dt(args.get("end_date") or args.get("start_date")).date()
+            if a.year < now.year - 1 or a.year > now.year + 1:
+                raise ValueError
+            b = max(a, b)
+            return a, b, (_cal.k_date(a) if a == b else f"{_cal.k_date(a)}~{_cal.k_date(b)}")
+        except Exception:
+            pass
+    if rng == "앞으로":
+        return t, t + _td(days=30), "앞으로 30일"
+    return t, t, "오늘"
+
+
+def _cal_tool(name, args, task):
+    """일정·알람 도구 실행 → 사용자에게 보일 답 문장 (모델을 다시 부르지 않음)"""
+    now = _dtm.now().replace(second=0, microsecond=0)
+    if name == "add_event":
+        title = re.sub(r"\s+", " ", str(args.get("title") or "")).strip()
+        if not title or title.lower() in ("title", "제목", "일정"):
+            raise ValueError("제목이 없음")
+        raw = str(args.get("start") or "").strip()
+        dt, note = _cal_when(raw, task, "event", now)
+        all_day = len(raw) == 10
+        end = None
+        if args.get("end"):
+            try:
+                end, _ = _cal_when(args["end"], "", "event", now)
+                end = end if end > dt else None
+            except ValueError:
+                end = None
+        rm = args.get("remind_min")
+        try:
+            rm = int(rm) if rm not in (None, "", 0, "0") else None
+        except (TypeError, ValueError):
+            rm = None
+        if rm is not None and not re.search(r"알려|알림|리마인|미리", task):
+            rm = None  # 사용자가 말하지 않은 알림을 모델이 지어낸 것
+        ev = _cal.add_event(title=title, start=dt, end=end, all_day=all_day, note=str(args.get("note") or ""), remind_min=rm)
+        emit({"t": "calendar"})
+        when = _cal.k_date(dt) + ("" if all_day else f" {dt:%H:%M}")
+        ans = f"{when} **{ev['title']}** — 일정에 넣었어요."
+        if rm:
+            ans += f" {rm}분 전에 알려 드릴게요 ({_CAL_NOTE})"
+        return ans + (f"\n\n{note}" if note else "")
+    if name == "list_events":
+        a, b, label = _cal_range(args, now)
+        evs = _cal.list_events(str(a), str(b))
+        if not evs:
+            return f"{label} 일정은 없어요."
+        lines = [f"**{label} 일정** ({len(evs)}개)", ""] + ["- " + _cal.k_event(e) + (f" (알림 {e['remind_min']}분 전)" if e.get("remind_min") else "") for e in evs]
+        return "\n".join(lines)
+    if name == "delete_event":
+        kw = str(args.get("keyword") or args.get("title") or "").strip()
+        day = str(args.get("date") or "").strip()[:10]
+        evs = _cal.list_events(day, day) if day else [e for e in _cal.list_events() if _cal.parse_dt(e["start"]) >= now - _td(days=1)]
+        hit = [e for e in evs if not kw or kw in e["title"] or e["title"] in kw]
+        if not kw and not (day and args.get("all")):
+            hit = []
+        if not hit:
+            return "지울 일정을 찾지 못했어요." + (" 이번 주 일정을 보여 드릴까요?" if not day else "")
+        if len(hit) > 1 and not args.get("all"):
+            return "여러 개가 맞아요 — 어느 것인지 날짜로 알려 주세요:\n\n" + "\n".join("- " + _cal.k_event(e) for e in hit)
+        for e in hit:
+            _cal.delete_event(e["id"])
+        emit({"t": "calendar"})
+        return "지웠어요:\n\n" + "\n".join("- " + _cal.k_event(e) for e in hit)
+    if name == "set_alarm":
+        rep = args.get("repeat") or "none"
+        rep = rep if rep in _cal.REPEATS else "none"
+        days = _cal._days(args.get("days"))
+        if rep == "weekly" and not days:
+            rep = "none"
+        note = ""
+        try:
+            mins = int(args.get("in_minutes") or 0)
+        except (TypeError, ValueError):
+            mins = 0
+        rel = re.search(r"(분|시간)\s*(뒤|후|있다)", task)
+        if 0 < mins <= 7 * 24 * 60 and (rel or not args.get("time")):
+            dt = now + _td(minutes=mins)
+        else:
+            dt, note = _cal_when(args.get("time"), task, "alarm", now)
+        label = re.sub(r"\s+", " ", str(args.get("label") or "")).strip()[:60]
+        if label in ("알람", "label", "이름"):
+            label = ""
+        if rep != "none":  # 반복이면 처음 울릴 날짜를 다가오는 첫 날로 (오늘 그 시각부터 셈)
+            a0 = {"time": _cal.fmt_dt(_dtm.combine(now.date(), dt.time())), "repeat": rep, "days": days, "enabled": True}
+            dt = _cal.next_fire(a0, now) or dt
+        a = _cal.add_alarm(time=dt, label=label, repeat=rep, days=days)
+        emit({"t": "calendar"})
+        if rep == "none":
+            when = ("오늘" if dt.date() == now.date() else "내일" if dt.date() == now.date() + _td(days=1) else _cal.k_date(dt)) + f" {dt:%H:%M}"
+        else:
+            when = f"{_cal.k_repeat(a)} {dt:%H:%M}"
+        ans = f"⏰ {when}{' ' + label if label else ''} 알람을 맞췄어요. {_CAL_NOTE}"
+        return ans + (f"\n\n{note}" if note else "")
+    if name == "list_alarms":
+        al = _cal.list_alarms()
+        if not al:
+            return "맞춰 둔 알람이 없어요."
+        lines = [f"**알람** ({len(al)}개)", ""]
+        for a in al:
+            nf = _cal.next_fire(a, now)
+            lines.append("- " + _cal.k_alarm(a) + (f" — 다음: {_cal.k_date(nf)} {nf:%H:%M}" if nf else ""))
+        return "\n".join(lines)
+    if name == "change_alarm":
+        which = str(args.get("which") or "all").strip()
+        act = args.get("action") if args.get("action") in ("off", "on", "delete") else "off"
+        al = _cal.list_alarms()
+        if which.lower() in ("all", "전부", "모두", "다", ""):
+            hit = al
+        else:
+            hm = re.search(r"(\d{1,2}):(\d{2})", which) or re.search(r"(\d{1,2})\s*시", which)
+            if hm:
+                hh = int(hm.group(1))
+                mm = int(hm.group(2)) if hm.lastindex and hm.lastindex >= 2 else None
+                hit = [a for a in al if int(a["time"][11:13]) % 12 == hh % 12 and (mm is None or int(a["time"][14:16]) == mm)]
+            else:
+                hit = [a for a in al if a.get("label") and (which in a["label"] or a["label"] in which)]
+        if not hit:
+            return "해당하는 알람을 찾지 못했어요." if al else "맞춰 둔 알람이 없어요."
+        for a in hit:
+            if act == "delete":
+                _cal.delete_alarm(a["id"])
+            else:
+                _cal.update_alarm(a["id"], enabled=(act == "on"))
+        emit({"t": "calendar"})
+        verb = {"off": "껐어요", "on": "켰어요", "delete": "지웠어요"}[act]
+        return f"알람 {len(hit)}개를 {verb}:\n\n" + "\n".join("- " + _cal.k_alarm({**a, "enabled": True}) for a in hit)
+    raise ValueError(f"모르는 도구 {name}")
+
+
+_WD_ENUM = list(_cal.WD)
 _TOOLS = [
+    {"type": "function", "function": {"name": "add_event", "description": "일정·약속을 캘린더에 저장한다 ('일정 넣어줘/추가해/잡아줘').",
+        "parameters": {"type": "object", "properties": {
+            "title": {"type": "string", "description": "짧은 제목 (날짜·시각 말은 빼고)"},
+            "start": {"type": "string", "description": "시작 절대 시각 YYYY-MM-DDTHH:MM — [지금]·[날짜표] 로 계산. 시각이 없으면 YYYY-MM-DD"},
+            "end": {"type": "string", "description": "끝 시각 (말했을 때만)"},
+            "remind_min": {"type": "integer", "description": "몇 분 전에 알려 달라고 했을 때만 그 분 수"}}, "required": ["title", "start"]}}},
+    {"type": "function", "function": {"name": "list_events", "description": "저장된 일정을 보여 준다 ('일정 뭐야/있어?').",
+        "parameters": {"type": "object", "properties": {
+            "range": {"type": "string", "enum": ["오늘", "내일", "이번주", "다음주", "이번달", "앞으로", "날짜"]},
+            "start_date": {"type": "string", "description": "range 가 날짜일 때 YYYY-MM-DD"},
+            "end_date": {"type": "string", "description": "range 가 날짜일 때 끝 날짜 YYYY-MM-DD"}}, "required": ["range"]}}},
+    {"type": "function", "function": {"name": "delete_event", "description": "저장된 일정을 지운다.",
+        "parameters": {"type": "object", "properties": {
+            "keyword": {"type": "string", "description": "지울 일정 제목의 일부"},
+            "date": {"type": "string", "description": "그 일정의 날짜 YYYY-MM-DD (말했을 때만)"},
+            "all": {"type": "boolean", "description": "그 날 일정을 전부 지우라고 했을 때만 true"}}, "required": []}}},
+    {"type": "function", "function": {"name": "set_alarm", "description": "알람을 맞춘다 ('~시에 깨워줘', '~분 뒤에 알려줘', '매일 ~시 알람').",
+        "parameters": {"type": "object", "properties": {
+            "time": {"type": "string", "description": "울릴 절대 시각 YYYY-MM-DDTHH:MM — [지금]·[날짜표] 로 계산"},
+            "in_minutes": {"type": "integer", "description": "'N분 뒤/N시간 뒤' 처럼 지금부터의 시간이면 그 분 수"},
+            "label": {"type": "string", "description": "알람 이름 (말했을 때만)"},
+            "repeat": {"type": "string", "enum": ["none", "daily", "weekdays", "weekly"], "description": "반복. 말이 없으면 none"},
+            "days": {"type": "array", "items": {"type": "string", "enum": _WD_ENUM}, "description": "repeat 가 weekly 일 때 요일"}}, "required": []}}},
+    {"type": "function", "function": {"name": "list_alarms", "description": "맞춰 둔 알람 목록을 보여 준다.",
+        "parameters": {"type": "object", "properties": {}, "required": []}}},
+    {"type": "function", "function": {"name": "change_alarm", "description": "알람을 끄거나 켜거나 지운다 ('알람 다 꺼줘', '7시 알람 지워').",
+        "parameters": {"type": "object", "properties": {
+            "which": {"type": "string", "description": "all 또는 알람 이름이나 시각(HH:MM)"},
+            "action": {"type": "string", "enum": ["off", "on", "delete"]}}, "required": ["which", "action"]}}},
     {"type": "function", "function": {"name": "get_weather", "description": "실시간 날씨와 3일 예보. 날씨·기온·비/눈·우산 질문에 쓴다.",
         "parameters": {"type": "object", "properties": {"city": {"type": "string", "description": "영어 도시 이름 (서울→Seoul, 부산→Busan). 장소가 없으면 이전 대화의 장소, 그것도 없으면 Seoul"},
                                                       "days": {"type": "array", "items": {"type": "string", "enum": ["오늘", "내일", "모레"]},
@@ -794,7 +1057,9 @@ _TOOLS = [
         "parameters": {"type": "object", "properties": {"reason": {"type": "string"}}, "required": []}}},
 ]
 _TOOL_SYS = ("너는 사용자의 개인 비서다. 인사·잡담·변하지 않는 상식·번역·글쓰기·조언은 도구 없이 한국어로 짧고 자연스럽게 바로 답한다. "
-             "날씨는 get_weather, 최신·현재 정보는 web_search, 계산·사진·파일·여러 단계 작업은 use_agent 를 부른다. 확실하지 않은 사실은 지어내지 마라.")
+             "날씨는 get_weather, 최신·현재 정보는 web_search, 계산·사진·파일·여러 단계 작업은 use_agent 를 부른다. "
+             "일정 저장·보기·지우기는 add_event·list_events·delete_event, 알람은 set_alarm·list_alarms·change_alarm 을 부른다 "
+             "(날짜·시각은 [지금]·[날짜표] 기준 절대 시각으로). 확실하지 않은 사실은 지어내지 마라.")
 
 
 def _tool_call(messages):
@@ -857,6 +1122,19 @@ def _fast_path(task, ctx):
             args = json.loads(args)
         except Exception:
             args = {}
+    if name in _CAL_TOOLS:
+        # 일정·알람: 코드가 저장하고 답 문장도 바로 만듦 (두 번째 모델 호출 없음). 값이 이상하면 단계 루프로
+        if not isinstance(args, dict):
+            return None
+        try:
+            ans = _cal_tool(name, args, task)
+        except Exception as e:
+            _debug(f"calendar {name} 실패: {e} args={args}")
+            return None
+        emit({"t": "final", "d": ans})
+        print(f"\n--- Step 1 (빠른 길: {name}) ---\n[판단] {json.dumps(args, ensure_ascii=False)}")
+        print("FINAL: " + ans.replace("\n", " "))
+        return ans
     if name == "weather" or name == "get_weather":
         days = args.get("days") or ["오늘"]
         if isinstance(days, str):
@@ -938,7 +1216,8 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
         sys.path.insert(0, WORKSPACE)  # workspace 파일끼리 import 가능하게 (멀티파일 조율)
     ns = {"__name__": "__agent__", "open": _open_utf8, "web_search": _web_search, "fetch_url": _fetch_url, "get_weather": _get_weather, "see_image": _see_image, "ocr": _ocr, "image_search": _image_search, "remember": _remember, "final_answer": _final_answer, "read_file": _read_file, "make_pdf": _make_pdf,
           "save_skill": _save_skill, "use_skill": _use_skill, "run_py": _run_py,
-          "search_codebase": _search_codebase, "grep_code": _grep_code}
+          "search_codebase": _search_codebase, "grep_code": _grep_code,
+          "add_event": _cal_add_event, "list_events": _cal_list_events, "set_alarm": _cal_set_alarm, "list_alarms": _cal_list_alarms}
     _sk = _load_skills()
     _hint = ("\nSaved skills available via use_skill(name): " + ", ".join(_sk)) if _sk else ""
     # md 압축 메모리: PROJECT_MAP.md 있으면 프로젝트 구조를 자동 주입 (32K 안에서 전체 파악)
@@ -973,7 +1252,7 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
     _now = _time.localtime()
     _date_block = (f"[지금] {_time.strftime('%Y-%m-%d', _now)} ({'월화수목금토일'[_now.tm_wday]}요일) {_time.strftime('%H:%M', _now)}. "
                    "너의 학습 지식은 이 날짜보다 오래됐다. 최근 일·현직자·최신 버전·가격은 검색 결과를 믿고, 기억과 다르다고 검색 결과를 버리지 마라.\n\n")
-    fast = _fast_path(task, f"{_date_block}{_ins_block}{_mem_block}{_hist_block}")
+    fast = _fast_path(task, f"{_date_block}{_date_table()}{_ins_block}{_mem_block}{_hist_block}")
     if fast:
         return fast
     messages = [{"role": "system", "content": SYSTEM},
