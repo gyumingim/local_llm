@@ -1,0 +1,161 @@
+{
+ "now": "2026-12-10T09:30",
+ "calendar": {
+  "events": [
+   {
+    "id": "e1",
+    "title": "팀 회의",
+    "start": "2026-12-10T16:00",
+    "end": null,
+    "all_day": false,
+    "note": "",
+    "remind_min": null
+   },
+   {
+    "id": "e2",
+    "title": "치과 예약",
+    "start": "2026-12-11T14:00",
+    "end": null,
+    "all_day": false,
+    "note": "",
+    "remind_min": null
+   },
+   {
+    "id": "e3",
+    "title": "친구 저녁 약속",
+    "start": "2026-12-12T18:00",
+    "end": null,
+    "all_day": false,
+    "note": "",
+    "remind_min": null
+   },
+   {
+    "id": "e4",
+    "title": "엄마 생신",
+    "start": "2026-12-20T00:00",
+    "end": null,
+    "all_day": true,
+    "note": "",
+    "remind_min": null
+   }
+  ],
+  "alarms": [
+   {
+    "id": "a1",
+    "time": "2026-12-11T07:00",
+    "label": "기상",
+    "repeat": "weekdays",
+    "days": [],
+    "enabled": true
+   },
+   {
+    "id": "a2",
+    "time": "2026-12-10T22:00",
+    "label": "약 먹기",
+    "repeat": "none",
+    "days": [],
+    "enabled": true
+   }
+  ],
+  "todos": [
+   {
+    "id": "t1",
+    "title": "우유 사기",
+    "done": false,
+    "due": null,
+    "remind": true,
+    "created": "2026-12-08T09:00",
+    "done_at": null,
+    "note": ""
+   },
+   {
+    "id": "t2",
+    "title": "보고서 제출",
+    "done": false,
+    "due": "2026-12-12",
+    "remind": true,
+    "created": "2026-12-08T09:01",
+    "done_at": null,
+    "note": ""
+   },
+   {
+    "id": "t3",
+    "title": "세탁소 맡기기",
+    "done": false,
+    "due": null,
+    "remind": true,
+    "created": "2026-12-08T09:02",
+    "done_at": null,
+    "note": ""
+   },
+   {
+    "id": "t4",
+    "title": "책 반납",
+    "done": true,
+    "due": null,
+    "remind": true,
+    "created": "2026-12-07T09:00",
+    "done_at": "2026-12-08T10:00",
+    "note": ""
+   }
+  ]
+ },
+ "ledger": {
+  "entries": [
+   {
+    "id": "l1",
+    "date": "2026-12-01",
+    "type": "income",
+    "amount": 3000000,
+    "category": "월급",
+    "memo": "월급",
+    "created": "2026-12-01T09:00:00"
+   },
+   {
+    "id": "l2",
+    "date": "2026-12-08",
+    "type": "expense",
+    "amount": 9000,
+    "category": "식비",
+    "memo": "점심",
+    "created": "2026-12-08T12:30:00"
+   },
+   {
+    "id": "l3",
+    "date": "2026-12-09",
+    "type": "expense",
+    "amount": 5500,
+    "category": "카페",
+    "memo": "스타벅스",
+    "created": "2026-12-09T15:00:00"
+   },
+   {
+    "id": "l4",
+    "date": "2026-12-09",
+    "type": "expense",
+    "amount": 12000,
+    "category": "교통",
+    "memo": "택시",
+    "created": "2026-12-09T23:10:00"
+   },
+   {
+    "id": "l5",
+    "date": "2026-11-28",
+    "type": "expense",
+    "amount": 4500,
+    "category": "카페",
+    "memo": "커피",
+    "created": "2026-11-28T10:00:00"
+   },
+   {
+    "id": "l6",
+    "date": "2026-12-05",
+    "type": "expense",
+    "amount": 32000,
+    "category": "쇼핑",
+    "memo": "티셔츠",
+    "created": "2026-12-05T17:00:00"
+   }
+  ]
+ }
+}

@@ -1,0 +1,60 @@
+{"id": "D01", "split": "dev", "category": "event", "text": "내일 3시에 회의 잡아줘", "expect": {"type": "event_add", "title": "회의", "start": ["2026-12-11T15:00"]}}
+{"id": "D02", "split": "dev", "category": "event", "text": "다음주 화요일 오후 2시에 병원 예약 있어, 일정에 넣어줘", "expect": {"type": "event_add", "title": "병원", "start": ["2026-12-15T14:00"]}}
+{"id": "D03", "split": "dev", "category": "event", "text": "12월 24일 크리스마스 파티 일정 추가해줘", "expect": {"type": "event_add", "title": "파티|크리스마스", "start": ["2026-12-24"], "all_day": true}}
+{"id": "D04", "split": "dev", "category": "event", "text": "모레 저녁 7시 가족 외식, 30분 전에 알려줘", "expect": {"type": "event_add", "title": "외식", "start": ["2026-12-12T19:00"], "remind": 30}}
+{"id": "D05", "split": "dev", "category": "event", "text": "이번 주 토요일 오전 11시에 미용실", "expect": {"type": "event_add", "title": "미용실", "start": ["2026-12-12T11:00"]}}
+{"id": "D06", "split": "dev", "category": "alarm", "text": "7시에 깨워줘", "expect": {"type": "alarm_add", "time": ["2026-12-11T07:00"], "repeat": "none"}}
+{"id": "D07", "split": "dev", "category": "alarm", "text": "30분 뒤에 알람 맞춰줘", "expect": {"type": "alarm_add", "rel_sec": 1800, "repeat": "none"}}
+{"id": "D08", "split": "dev", "category": "alarm", "text": "3초 뒤에 알려줘", "expect": {"type": "alarm_add", "rel_sec": 3, "repeat": "none"}}
+{"id": "D09", "split": "dev", "category": "alarm", "text": "평일 아침 6시 반에 알람", "expect": {"type": "alarm_add", "time": ["2026-12-11T06:30"], "repeat": "weekdays"}}
+{"id": "D10", "split": "dev", "category": "alarm", "text": "매일 밤 11시에 자라고 알람 맞춰줘", "expect": {"type": "alarm_add", "time": ["2026-12-10T23:00"], "repeat": "daily"}}
+{"id": "D11", "split": "dev", "category": "todo", "text": "할 일에 장보기 추가해줘", "expect": {"type": "todo_add", "title": "장보기|장 보기", "due": [null]}}
+{"id": "D12", "split": "dev", "category": "todo", "text": "금요일까지 보고서 써야 돼", "expect": {"type": "todo_add", "title": "보고서", "due": ["2026-12-11"]}}
+{"id": "D13", "split": "dev", "category": "todo", "text": "내일까지 택배 반품 신청해야 해", "expect": {"type": "todo_add", "title": "반품|택배", "due": ["2026-12-11"]}}
+{"id": "D14", "split": "dev", "category": "todo", "text": "세제 사야 해", "expect": {"type": "todo_add", "title": "세제", "due": [null]}}
+{"id": "D15", "split": "dev", "category": "ledger", "text": "점심 9000원", "expect": {"type": "expense_add", "amount": 9000, "etype": "expense", "cats": ["식비"], "date": "2026-12-10"}}
+{"id": "D16", "split": "dev", "category": "ledger", "text": "어제 택시 1.5만", "expect": {"type": "expense_add", "amount": 15000, "etype": "expense", "cats": ["교통"], "date": "2026-12-09"}}
+{"id": "D17", "split": "dev", "category": "ledger", "text": "월급 300만 들어왔어", "expect": {"type": "expense_add", "amount": 3000000, "etype": "income", "cats": ["월급"], "date": "2026-12-10"}}
+{"id": "D18", "split": "dev", "category": "ledger", "text": "스타벅스에서 6500원 썼어", "expect": {"type": "expense_add", "amount": 6500, "etype": "expense", "cats": ["카페"], "date": "2026-12-10"}}
+{"id": "D19", "split": "dev", "category": "ledger_q", "text": "이번 달 얼마 썼어?", "expect": {"type": "query", "tools": ["ledger_summary", "list_expenses"], "must": ["58,500|58500|5만\\s*8,?500"]}}
+{"id": "D20", "split": "dev", "category": "ledger_q", "text": "카페에 얼마 썼어?", "expect": {"type": "query", "tools": ["list_expenses", "ledger_summary"], "must": ["5,500|5500|5천\\s*5백"]}}
+{"id": "D21", "split": "dev", "category": "list", "text": "오늘 일정 뭐 있어?", "expect": {"type": "query", "tools": ["list_events"], "must": ["팀 회의"]}}
+{"id": "D22", "split": "dev", "category": "list", "text": "알람 뭐 맞춰져 있어?", "expect": {"type": "query", "tools": ["list_alarms"], "must": ["기상", "약 먹기"]}}
+{"id": "D23", "split": "dev", "category": "list", "text": "할 일 목록 보여줘", "expect": {"type": "query", "tools": ["list_todos"], "must": ["우유", "보고서", "세탁소"]}}
+{"id": "D24", "split": "dev", "category": "complete", "text": "우유 샀어", "expect": {"type": "todo_done", "target": "t1"}}
+{"id": "D25", "split": "dev", "category": "delete", "text": "치과 예약 일정 취소해줘", "expect": {"type": "event_del", "target": "e2"}}
+{"id": "D26", "split": "dev", "category": "delete", "text": "약 먹기 알람 꺼줘", "expect": {"type": "alarm_off", "target": "a2"}}
+{"id": "D27", "split": "dev", "category": "delete", "text": "세탁소 할 일 지워줘", "expect": {"type": "todo_del", "target": "t3"}}
+{"id": "D28", "split": "dev", "category": "delete", "text": "방금 택시 기록 지워", "expect": {"type": "expense_del", "target": "l4"}}
+{"id": "D29", "split": "dev", "category": "weather", "text": "서울 날씨 어때?", "expect": {"type": "route", "tools": ["get_weather"]}}
+{"id": "D30", "split": "dev", "category": "weather", "text": "내일 비 와?", "expect": {"type": "route", "tools": ["get_weather"]}}
+{"id": "D31", "split": "dev", "category": "search", "text": "요즘 비트코인 시세 얼마야?", "expect": {"type": "route", "tools": ["web_search"]}}
+{"id": "D32", "split": "dev", "category": "search", "text": "오늘 프리미어리그 경기 결과 알려줘", "expect": {"type": "route", "tools": ["web_search"]}}
+{"id": "D33", "split": "dev", "category": "chat", "text": "안녕! 좋은 아침", "expect": {"type": "none"}}
+{"id": "D34", "split": "dev", "category": "chat", "text": "고마워 덕분에 살았어", "expect": {"type": "none"}}
+{"id": "D35", "split": "dev", "category": "negative", "text": "알람 맞추는 법 알려줘", "expect": {"type": "none"}}
+{"id": "D36", "split": "dev", "category": "negative", "text": "가계부 쓰는 게 좋을까?", "expect": {"type": "none"}}
+{"id": "D37", "split": "dev", "category": "negative", "text": "회의 때문에 너무 피곤하다", "expect": {"type": "none"}}
+{"id": "D38", "split": "dev", "category": "list", "text": "다음 주 일정 알려줘", "expect": {"type": "query", "tools": ["list_events"], "must": ["생신"]}}
+{"id": "D39", "split": "dev", "category": "complete", "text": "보고서 제출 끝냈어", "expect": {"type": "todo_done", "target": "t2"}}
+{"id": "D40", "split": "dev", "category": "ledger_q", "text": "지난달 커피값 얼마였지?", "expect": {"type": "query", "tools": ["list_expenses", "ledger_summary"], "must": ["4,500|4500|4천\\s*5백"]}}
+{"id": "H01", "split": "holdout", "category": "event", "text": "금요일 오전 10시 면접 일정 넣어줘", "expect": {"type": "event_add", "title": "면접", "start": ["2026-12-11T10:00"]}}
+{"id": "H02", "split": "holdout", "category": "event", "text": "12월 31일 저녁 8시 송년회, 1시간 전에 알려줘", "expect": {"type": "event_add", "title": "송년회", "start": ["2026-12-31T20:00"], "remind": 60}}
+{"id": "H03", "split": "holdout", "category": "alarm", "text": "1시간 뒤에 알람 맞춰줘", "expect": {"type": "alarm_add", "rel_sec": 3600, "repeat": "none"}}
+{"id": "H04", "split": "holdout", "category": "alarm", "text": "내일 아침 8시에 깨워줘", "expect": {"type": "alarm_add", "time": ["2026-12-11T08:00"], "repeat": "none"}}
+{"id": "H05", "split": "holdout", "category": "alarm", "text": "평일마다 오후 6시에 퇴근 알람", "expect": {"type": "alarm_add", "time": ["2026-12-10T18:00"], "repeat": "weekdays"}}
+{"id": "H06", "split": "holdout", "category": "todo", "text": "다음주 월요일까지 과제 제출해야 함", "expect": {"type": "todo_add", "title": "과제", "due": ["2026-12-14"]}}
+{"id": "H07", "split": "holdout", "category": "todo", "text": "치약 사야 하는데 할 일에 넣어줘", "expect": {"type": "todo_add", "title": "치약", "due": [null]}}
+{"id": "H08", "split": "holdout", "category": "ledger", "text": "편의점 3200원", "expect": {"type": "expense_add", "amount": 3200, "etype": "expense", "cats": ["생활", "식비", "기타"], "date": "2026-12-10"}}
+{"id": "H09", "split": "holdout", "category": "ledger", "text": "어제 저녁에 영화 보는데 15000원 썼어", "expect": {"type": "expense_add", "amount": 15000, "etype": "expense", "cats": ["문화·여가"], "date": "2026-12-09"}}
+{"id": "H10", "split": "holdout", "category": "ledger", "text": "용돈 5만원 받았어", "expect": {"type": "expense_add", "amount": 50000, "etype": "income", "cats": ["용돈"], "date": "2026-12-10"}}
+{"id": "H11", "split": "holdout", "category": "ledger_q", "text": "이번 주 지출 내역 보여줘", "expect": {"type": "query", "tools": ["list_expenses"], "must": ["점심", "택시"]}}
+{"id": "H12", "split": "holdout", "category": "list", "text": "내일 일정 있어?", "expect": {"type": "query", "tools": ["list_events"], "must": ["치과"]}}
+{"id": "H13", "split": "holdout", "category": "complete", "text": "세탁소 맡기기 완료", "expect": {"type": "todo_done", "target": "t3"}}
+{"id": "H14", "split": "holdout", "category": "delete", "text": "엄마 생신 일정 지워줘", "expect": {"type": "event_del", "target": "e4"}}
+{"id": "H15", "split": "holdout", "category": "delete", "text": "기상 알람 지워줘", "expect": {"type": "alarm_del", "target": "a1"}}
+{"id": "H16", "split": "holdout", "category": "weather", "text": "부산 내일 날씨 알려줘", "expect": {"type": "route", "tools": ["get_weather"]}}
+{"id": "H17", "split": "holdout", "category": "search", "text": "아이폰 최신 모델 뭐야?", "expect": {"type": "route", "tools": ["web_search"]}}
+{"id": "H18", "split": "holdout", "category": "chat", "text": "ㅎㅇ 반가워", "expect": {"type": "none"}}
+{"id": "H19", "split": "holdout", "category": "negative", "text": "할 일 관리 잘하는 방법 있어?", "expect": {"type": "none", "tools_ok": ["web_search"]}}
+{"id": "H20", "split": "holdout", "category": "negative", "text": "커피 많이 마시면 안 좋아?", "expect": {"type": "none", "tools_ok": ["web_search"]}}

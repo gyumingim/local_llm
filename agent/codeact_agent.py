@@ -797,7 +797,10 @@ def _date_table(days=14):
     t = _dtm.now().date()
     names = {0: "오늘", 1: "내일", 2: "모레"}
     items = [f"{t + _td(days=i)}({_cal.WD[(t + _td(days=i)).weekday()]}){'=' + names[i] if i in names else ''}" for i in range(days)]
-    return "[날짜표] " + ", ".join(items) + "\n\n"
+    mon = t - _td(days=t.weekday())  # '이번 주'·'다음 주' 는 월요일부터 일요일까지 — 9b 가 '다음주 화요일' 을 하루 밀려 세던 문제
+    weeks = (f"이번 주 = {mon}(월) ~ {mon + _td(days=6)}(일), "
+             f"다음 주 = {mon + _td(days=7)}(월) ~ {mon + _td(days=13)}(일)")
+    return "[날짜표] " + ", ".join(items) + f"\n[주] {weeks}\n\n"
 
 
 def _cal_when(raw, task, kind, now):
@@ -815,6 +818,21 @@ def _cal_when(raw, task, kind, now):
                 dt = dt.replace(year=now.year + 1)
         except ValueError:
             raise ValueError(f"연도가 이상함: {s!r}")
+    # 'X요일'·'이번 주/다음 주 X요일' 은 코드가 날짜를 셈 (9b 가 '다음주 화요일' 을 수요일로 하루 밀려 넣던 문제). 요일 말이 하나일 때만
+    wds = re.findall(r"(이번\s*주|다음\s*주|담주|다다음\s*주)?\s*([월화수목금토일])요일", task)
+    if len(wds) == 1:
+        wk, wd = wds[0]
+        idx, mon = _cal.WD.index(wd), now.date() - _td(days=now.weekday())
+        wk = wk.replace(" ", "")
+        if wk.startswith("다다음"):
+            day = mon + _td(days=14 + idx)
+        elif wk in ("다음주", "담주"):
+            day = mon + _td(days=7 + idx)
+        elif wk == "이번주":
+            day = mon + _td(days=idx)
+        else:  # 그냥 'X요일' → 다가오는 그 요일 (오늘과 같은 요일이면 모델 값 그대로)
+            day = now.date() + _td(days=(idx - now.weekday()) % 7) if idx != now.weekday() else dt.date()
+        dt = dt.replace(year=day.year, month=day.month, day=day.day)
     note = ""
     m = re.search(r"(\d{1,2})\s*시(?!간)", task) or re.search(r"(?<!\d)(\d{1,2}):(\d{2})", task)
     h = int(m.group(1)) if m else 0
@@ -1246,6 +1264,9 @@ def _cal_tool(name, args, task):
         al = _cal.list_alarms()
         if which.lower() in ("all", "전부", "모두", "다", ""):
             hit = al
+            named = [a for a in al if a.get("label") and a["label"] in task]
+            if named and not _ALL_WORDS.search(task):  # '기상 알람 지워줘' 에 모델이 all 을 줘 알람을 전부 지우던 것 — 이름을 말했으면 그것만
+                hit = named
         else:
             hm = re.search(r"(\d{1,2}):(\d{2})", which) or re.search(r"(\d{1,2})\s*시", which)
             if hm:
@@ -1342,7 +1363,14 @@ _TOOL_SYS = ("너는 사용자의 개인 비서다. 인사·잡담·변하지 �
              "날씨는 get_weather, 최신·현재 정보는 web_search, 계산·사진·파일·여러 단계 작업은 use_agent 를 부른다. "
              "일정 저장·보기·지우기는 add_event·list_events·delete_event, 알람은 set_alarm·list_alarms·change_alarm, "
              "할 일(해야 할 일·살 것·마감)은 add_todo·list_todos·complete_todo·delete_todo, "
-             "가계부(돈 쓴 것·받은 것 기록·내역·합계)는 add_expense·list_expenses·ledger_summary·delete_expense 를 부른다 (날짜·시각은 [지금]·[날짜표] 기준 절대 시각으로). 확실하지 않은 사실은 지어내지 마라.")
+             "가계부(돈 쓴 것·받은 것 기록·내역·합계)는 add_expense·list_expenses·ledger_summary·delete_expense 를 부른다 (날짜·시각은 [지금]·[날짜표]·[주] 기준 절대 시각으로). 확실하지 않은 사실은 지어내지 마라.\n"
+             "규칙:\n"
+             "- 저장·지우기 요청은 되묻지 말고 바로 그 도구를 부른다. 시각 없이 날짜만 말한 일정은 start 를 날짜만(YYYY-MM-DD) 으로 넣는다.\n"
+             "- 취소·삭제·지우기는 보기 도구(list_*)가 아니라 지우는 도구다: 일정은 delete_event, 할 일은 delete_todo, 가계부는 delete_expense, "
+             "알람은 change_alarm(action=delete). 알람을 '끄라'고 하면 action=off. which·keyword 에는 사용자가 말한 이름을 그대로 넣는다 (all 은 '전부·모두' 라고 했을 때만).\n"
+             "- 알람 repeat 는 사용자가 매일·평일·주말·매주 같은 반복 말을 했을 때만 쓰고, 아니면 none.\n"
+             "- 금액 없이 무언가를 했다·샀다·끝냈다고 하면 가계부가 아니라 할 일 완료(complete_todo)다. 금액이 있을 때만 add_expense.\n"
+             "- 가계부를 물을 때 기간 말이 없으면 이번 달 전체로 본다.")
 
 
 def _tool_call(messages):
@@ -1481,7 +1509,7 @@ def _fast_path(task, ctx):
     try:
         out = call_ollama([{"role": "system", "content": "너는 사용자의 개인 비서다. 사용자 질문에 바로 답한다."},
                            {"role": "user", "content": prompt}],
-                          think=(r["route"] == "search"))  # 잡담·날씨는 생각 없이 바로, 검색 요약만 생각
+                          think=False)  # 검색 요약도 생각 없이 (생각을 켜면 9b 가 60~120 초를 써 120 초 제한에 걸렸음 — 평가 2026-12-09)
     except Exception:
         return None
     ans = (out.split("FINAL:")[-1] if "FINAL:" in out else out).strip()
