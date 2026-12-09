@@ -556,3 +556,12 @@ a { color: inherit; }
 @media (hover: none) {
   .icon-btn:hover:not(:disabled), .chip:hover, .conv:hover:not(.on), .side-foot:hover, .model:hover, .style-sel:hover { background: transparent; }
 }
+
+/* 알림 꺼짐 안내 띠 — 화면 위 가운데, 눌러서 켜기 */
+.alarm-notice { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 60;
+  display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 24px)); padding: 8px 8px 8px 14px;
+  background: var(--text, #0d0d0d); color: var(--bg, #fff); border-radius: 999px; font-size: 13.5px; line-height: 1.4; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+.alarm-notice .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #ef4444; }
+.alarm-notice span { flex: 1; min-width: 0; }
+.alarm-notice .btn { flex: none; background: var(--bg, #fff); color: var(--text, #0d0d0d); border: 0; border-radius: 999px; padding: 6px 12px; font-weight: 600; }
+.alarm-notice .x { flex: none; color: inherit; opacity: .7; background: transparent; border: 0; font-size: 18px; width: 28px; height: 28px; }

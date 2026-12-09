@@ -233,6 +233,64 @@ function b64u(s) {
   const b = atob((s + "=".repeat((4 - (s.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
   return Uint8Array.from(b, (c) => c.charCodeAt(0));
 }
+async function enableWebPush() {
+  const p = await Notification.requestPermission();
+  if (p !== "granted") throw new Error("브라우저 알림이 차단돼 있습니다 — 주소창 왼쪽 아이콘에서 알림을 허용하세요.");
+  const reg = await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+  const { key } = await api("GET", "/api/push/key");
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+  await api("POST", "/api/push/subscribe", sub.toJSON());
+  window.dispatchEvent(new Event("alarm-perm-changed"));
+}
+
+// ── 알림이 꺼져 있으면 화면 위에 "켜기" 띠를 보여 줌 (웹: 브라우저 알림·푸시, 앱: 폰 알림·정확한 알람 권한)
+export function AlarmNotice() {
+  const [st, setSt] = useState(null); // null(숨김) | {msg, btn, act}
+  const [err, setErr] = useState("");
+  const [hidden, setHidden] = useState(() => sessionStorage.getItem("alarmNotice.hide") === "1");
+  async function check() {
+    try {
+      if (capNative()) {
+        const ln = LN(); if (!ln) return setSt(null);
+        const p = await ln.checkPermissions();
+        if (p.display !== "granted")
+          return setSt({ msg: "폰 알림이 꺼져 있어서 알람이 울리지 않아요.", btn: "알림 켜기", act: async () => { await ln.requestPermissions(); } });
+        if (ln.checkExactNotificationSetting) {
+          const e = await ln.checkExactNotificationSetting();
+          if (e?.exact_alarm && e.exact_alarm !== "granted")
+            return setSt({ msg: "'알람 및 리마인더' 권한이 꺼져 있어서 알람이 늦거나 안 울릴 수 있어요.", btn: "켜기", act: async () => { await ln.changeExactNotificationSetting(); } });
+        }
+        return setSt(null);
+      }
+      if (!("Notification" in window)) return setSt(null);
+      if (Notification.permission === "denied")
+        return setSt({ msg: "이 브라우저에서 알림이 차단돼 있어요. 주소창 왼쪽 아이콘 → 알림 → 허용으로 바꿔 주세요.", btn: "다시 확인", act: async () => {} });
+      const sub = pushOK() ? await (await navigator.serviceWorker.getRegistration("/"))?.pushManager.getSubscription() : null;
+      if (Notification.permission === "granted" && (sub || !pushOK())) return setSt(null);
+      setSt({ msg: Notification.permission === "granted" ? "탭을 닫으면 알람이 오지 않아요." : "알림이 꺼져 있어서 알람이 화면에만 떠요.",
+              btn: "알림 켜기", act: async () => { if (pushOK()) await enableWebPush(); else await Notification.requestPermission(); } });
+    } catch { setSt(null); }
+  }
+  useEffect(() => {
+    check();
+    const on = () => check();
+    window.addEventListener("alarm-perm-changed", on);
+    document.addEventListener("visibilitychange", on);
+    return () => { window.removeEventListener("alarm-perm-changed", on); document.removeEventListener("visibilitychange", on); };
+  }, []);
+  if (!st || hidden) return null;
+  return (
+    <div className="alarm-notice" role="status">
+      <i className="dot" aria-hidden="true" />
+      <span>{err || st.msg}</span>
+      <button className="btn sm" onClick={async () => { setErr(""); try { await st.act(); } catch (e) { setErr(String(e?.message || e)); } check(); }}>{st.btn}</button>
+      <button className="icon-btn x" aria-label="닫기" onClick={() => { sessionStorage.setItem("alarmNotice.hide", "1"); setHidden(true); }}>×</button>
+    </div>
+  );
+}
+
 function PushToggle({ onErr }) {
   const [st, setSt] = useState(() => (pushOK() ? "checking" : "no")); // no | checking | off | on | busy
   useEffect(() => {
@@ -248,14 +306,7 @@ function PushToggle({ onErr }) {
   async function turnOn() {
     setSt("busy"); onErr("");
     try {
-      const p = await Notification.requestPermission();
-      if (p !== "granted") throw new Error("브라우저 알림이 차단돼 있습니다 — 주소창 왼쪽 아이콘에서 알림을 허용하세요.");
-      const reg = await navigator.serviceWorker.register("/sw.js");
-      await navigator.serviceWorker.ready;
-      const { key } = await api("GET", "/api/push/key");
-      let sub = await reg.pushManager.getSubscription();
-      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
-      await api("POST", "/api/push/subscribe", sub.toJSON());
+      await enableWebPush();
       setSt("on");
     } catch (e) { onErr("알림 켜기 실패: " + (e?.message || e)); setSt("off"); }
   }
