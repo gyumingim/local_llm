@@ -1033,7 +1033,7 @@ def _ledger_tool(name, args, task, now):
                 amount = 0
         if amount <= 0:
             return "얼마였는지 알려 주세요. (예: '점심 9000원')"
-        typ = "income" if (str(args.get("type") or "") == "income" or _led.guess_type(task) == "income") else "expense"
+        typ = _led.guess_type(task)  # 수입은 글의 돈 말로만 (모델의 type 은 "택배 받았어" 도 income 으로 줄 수 있어 안 믿음)
         memo = re.sub(r"\s+", " ", str(args.get("memo") or "")).strip()
         memo = _led.clean_memo(memo, _led.find_amount(memo)[1]) if memo else ""
         if not memo or memo.lower() in ("memo", "메모", "내용", "지출", "수입"):
