@@ -371,6 +371,15 @@ def ledger_list(month: str | None = None, start: str | None = None, end: str | N
     return {"entries": _cal_call(ledger_store.list_entries, start, end, type if type in ("expense", "income") else None, category or None)}
 
 
+@app.get("/api/app/download")
+def app_download():
+    # 안드로이드 앱 받기. vite 정적 파일은 .apk 형식을 몰라서 폰이 .zip 으로 받음 → 형식을 붙여 내려줌
+    p = os.path.join(ROOT, "web", "frontend", "public", "app", "bisu.apk")
+    if not os.path.isfile(p):
+        raise HTTPException(404, "APK 가 아직 없습니다")
+    return FileResponse(p, media_type="application/vnd.android.package-archive", filename="bisu.apk")
+
+
 @app.get("/api/ledger/summary")
 def ledger_summary(month: str | None = None):
     if month and not re.fullmatch(r"\d{4}-\d{2}", month):

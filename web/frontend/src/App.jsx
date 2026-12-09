@@ -531,7 +531,7 @@ export default function App({ account }) {
         <button className="side-foot" onClick={() => setModal("settings")} title="공통 지침·기억 설정">{Icon.gear}<span>설정 · 지침 · 기억</span></button>
         {/* 안드로이드 앱 받기 — 앱 안에서는 숨김. APK는 public/app/ 에 배포만 하고 git 에는 안 넣음 */}
         {!window.Capacitor?.isNativePlatform?.() && (
-          <a className="side-foot" href="/app/bisu.apk" download="비서.apk" title="안드로이드 앱 (APK) 받기 — 폰에서 눌러 설치">
+          <a className="side-foot" href="/api/app/download" title="안드로이드 앱 (APK) 받기 — 폰에서 눌러 설치">
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 3v9.5M6 8.5l4 4 4-4M4 15.5h12" /></svg>
             <span>앱 받기 (안드로이드)</span>
           </a>
