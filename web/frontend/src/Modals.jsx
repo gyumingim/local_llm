@@ -1,6 +1,7 @@
 // 겹쳐 뜨는 창 — 사진 크게 보기, 설정(지침·기억), 프로젝트
 import { useEffect, useRef, useState } from "react";
 import { ACCEPT, Icon, cleanName, domainOf, extOf, readAsDataUrl } from "./lib.jsx";
+import { PhoneAlertSettings } from "./Calendar.jsx";
 
 // 사진 크게 보기 (← → 로 넘기기, Esc 닫기)
 export function Lightbox({ box, setBox }) {
@@ -52,7 +53,7 @@ function Modal({ title, onClose, children }) {
   );
 }
 
-// 설정 — 공통 지침 + 기억
+// 설정 — 공통 지침 + 폰 알림 방식 + 기억
 export function Settings({ instructions, setInstructions, onClose }) {
   const [mem, setMem] = useState(null);
   const [draft, setDraft] = useState(instructions);
@@ -67,6 +68,7 @@ export function Settings({ instructions, setInstructions, onClose }) {
         <span className="hint">{draft !== instructions ? "저장 안 됨" : "저장됨"}</span>
         <button className="btn" onClick={() => setInstructions(draft)} disabled={draft === instructions}>저장</button>
       </div>
+      <PhoneAlertSettings />
       <h3>기억 {mem ? `(${mem.length})` : ""}</h3>
       <p className="hint">“내 이름은 … 기억해”처럼 말하면 에이전트가 저장하고, 다음 대화부터 참고합니다. 이 PC 의 <code>agent/memory.json</code> 에 저장됩니다.</p>
       <div className="mem-list">

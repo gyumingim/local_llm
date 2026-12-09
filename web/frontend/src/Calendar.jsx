@@ -40,12 +40,70 @@ async function api(method, url, body) {
 // ── 안드로이드 앱(Capacitor) 안인지. 앱은 이 페이지를 서버에서 불러오므로 플러그인은 전역 window.Capacitor 로만 부름
 const capNative = () => { try { return !!window.Capacitor?.isNativePlatform?.(); } catch { return false; } };
 const LN = () => window.Capacitor?.Plugins?.LocalNotifications;
+const BS = () => window.Capacitor?.Plugins?.BisuSettings;  // 앱 1.2+ (알림·배터리 설정 화면 열기)
+const CAPP = () => window.Capacitor?.Plugins?.App;
 // 알림 id = kind+id+fire_at 의 31비트 해시 (같은 알람은 늘 같은 id → 다시 예약해도 겹치지 않음)
-function nid(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return (h & 0x7fffffff) || 1; }
+function nid(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return (h & 0x7fffffff) || 2; }
+const TEST_ID = 1;         // "알림 시험" (동기화가 지우지 않음)
 const NATIVE_HOURS = 168;  // 7일 앞까지 예약 (안드로이드 예약 한도 ~500 — 넉넉함)
 const NATIVE_MAX = 300;
 
-// 앱 안에서만: 다가오는 알람·일정 알림을 폰의 로컬 알림(정확한 알람)으로 예약 → 화면을 닫아도·노트북이 꺼져도 울림
+// ── 폰 알림 방식 (설정). 안드로이드 채널은 만든 뒤 소리·진동을 못 바꾸므로 방식마다 채널을 따로 만들고 골라 씀
+export const ALERT_MODES = [["sv", "소리+진동"], ["vib", "진동만"], ["silent", "무음 (알림만)"]];
+const MODE_KEY = "phone.alertMode";
+export const alertMode = () => { const m = store.get(MODE_KEY, "sv"); return ALERT_MODES.some(([k]) => k === m) ? m : "sv"; };
+const CH = { sv: "sound_vib", vib: "vib", silent: "silent" };
+// 알람은 최대 중요도(화면 위에 팝업), 일정·할 일은 높음
+const chId = (kind, mode = alertMode()) => `${kind === "alarm" ? "alarm" : "remind"}_${CH[mode] || CH.sv}`;
+let chReady = null;
+function ensureChannels(ln) {
+  if (!chReady) chReady = (async () => {
+    try { await ln.deleteChannel({ id: "alarms" }); } catch { /* 옛 채널 (1.1) */ }
+    for (const [grp, imp, nm] of [["alarm", 5, "알람"], ["remind", 4, "일정·할 일"]])
+      for (const [m, lab] of ALERT_MODES) {
+        try {
+          await ln.createChannel({
+            id: `${grp}_${CH[m]}`, name: `${nm} — ${lab}`, description: `비서 ${nm} 알림 (${lab})`,
+            importance: imp, visibility: 1, vibration: m !== "silent",
+            ...(m === "sv" ? {} : { sound: "silence.wav" }),  // 소리 없음 = 앱에 든 무음 파일 (지정 안 하면 기본 소리가 남)
+          });
+        } catch { /* 이미 있음 */ }
+      }
+  })();
+  return chReady;
+}
+
+// 폰 알림 상태 (설정 창에 보여 줌)
+const nstat = { at: 0, count: 0, err: "" };
+const setNstat = (o) => { Object.assign(nstat, o); window.dispatchEvent(new Event("native-alarm-status")); };
+const permOK = (p) => p?.display === "granted";
+
+// 설정 창의 "알림 시험": 5초 뒤 지금 고른 방식으로 알림 (앱 안이면 폰 알림, 웹이면 이 화면)
+export async function testAlert() {
+  const mode = alertMode();
+  if (!capNative()) {
+    if ("Notification" in window && Notification.permission === "default") await Notification.requestPermission().catch(() => {});
+    setTimeout(() => {
+      buzz(mode);
+      try { if ("Notification" in window && Notification.permission === "granted") new Notification("⏰ 알림 시험", { body: "5초 전에 누른 시험 알림이에요", silent: mode !== "sv" }); } catch { /* 안드로이드 크롬 */ }
+    }, 5000);
+    return "5초 뒤 이 화면에서 울려요 (폰 앱에서는 폰 알림으로 옵니다)";
+  }
+  const ln = LN();
+  if (!ln) throw new Error("알림 기능을 찾지 못했어요 — 앱을 새로 받아 설치해 주세요.");
+  await ensureChannels(ln);
+  let p = await ln.checkPermissions();
+  if (!permOK(p)) p = await ln.requestPermissions();
+  if (!permOK(p)) throw new Error("폰 알림 권한이 꺼져 있어요. 아래 '알림 권한 → 켜기' 를 눌러 허용해 주세요.");
+  const r = await ln.schedule({ notifications: [{
+    id: TEST_ID, title: "⏰ 알림 시험", body: `${ALERT_MODES.find(([k]) => k === mode)[1]} — 이 알림이 보이면 정상이에요`,
+    schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true }, channelId: chId("alarm", mode), extra: { kind: "test" },
+  }] });
+  return r?.warning ? "5초 뒤 알림 (정확한 알람 권한이 꺼져 있어 조금 늦을 수 있어요)" : "5초 뒤 폰 알림이 와요 — 앱을 내려도 됩니다";
+}
+
+// 앱 안에서만: 다가오는 알람·일정·할 일 마감을 폰의 로컬 알림(정확한 알람)으로 예약 → 앱을 닫아도·노트북이 꺼져도 울림
+// 앱을 열 때·다시 볼 때·바뀔 때·5분마다 다시 맞춤 (앱을 한 번도 안 연 사이 PC 에서 만든 것은 다음에 열 때 예약됨)
 export function NativeAlarms({ bump, onOpen }) {
   const [hint, setHint] = useState(false);  // 정확한 알람 권한 안내 (한 번만)
   const openRef = useRef(onOpen);
@@ -55,13 +113,15 @@ export function NativeAlarms({ bump, onOpen }) {
     if (!capNative() || !LN()) return undefined;
     const ln = LN();
     let dead = false, busy = false, again = false;
+    const handles = [];
+    const listen = (pl, ev, fn) => { try { Promise.resolve(pl?.addListener?.(ev, fn)).then((h) => (dead ? h?.remove?.() : handles.push(h))).catch(() => {}); } catch { /* 무시 */ } };
     (async () => {
-      try {
-        await ln.createChannel({ id: "alarms", name: "알람·일정", description: "비서 알람과 일정 알림", importance: 5, visibility: 1, vibration: true });
-      } catch { /* 이미 있음 */ }
+      await ensureChannels(ln);
       try {
         const p = await ln.checkPermissions();
-        if (p.display !== "granted" && !store.get("native.permAsked", false)) { store.set("native.permAsked", true); await ln.requestPermissions(); }
+        // 안드로이드 13+: 알림 권한을 물어봄 (거부해도 앱을 열 때마다 다시 — 영구 거부면 창이 안 뜨고 위 띠에서 설정을 엶)
+        if (!permOK(p) && String(p?.display || "").startsWith("prompt")) await ln.requestPermissions();
+        window.dispatchEvent(new Event("alarm-perm-changed"));
       } catch { /* 무시 */ }
       try {
         if (ln.checkExactNotificationSetting) {
@@ -69,9 +129,11 @@ export function NativeAlarms({ bump, onOpen }) {
           if (e?.exact_alarm && e.exact_alarm !== "granted" && !store.get("native.exactHint", false)) setHint(true);
         }
       } catch { /* 옛 안드로이드는 필요 없음 */ }
-      try { ln.addListener("localNotificationActionPerformed", () => openRef.current?.()); } catch { /* 무시 */ }
+      listen(ln, "localNotificationActionPerformed", (a) => { if (a?.notification?.extra?.kind !== "test") openRef.current?.(); });
+      listen(CAPP(), "resume", () => sync());
+      listen(CAPP(), "appStateChange", (s) => { if (s?.isActive) sync(); });
       if (dead) return;
-      window.__nativeAlarmSync = sync;  // 채널을 만든 뒤부터 bump 로 다시 예약
+      window.__nativeAlarmSync = sync;  // 채널을 만든 뒤부터 bump·설정 변경으로 다시 예약
       sync();
     })();
 
@@ -80,24 +142,30 @@ export function NativeAlarms({ bump, onOpen }) {
       if (busy) { again = true; return; }
       busy = true;
       try {
+        await ensureChannels(ln);
+        if (!permOK(await ln.checkPermissions())) throw new Error("폰 알림 권한이 꺼져 있어요");
         const r = await fetch(`/api/alarms/upcoming?hours=${NATIVE_HOURS}`);
-        if (!r.ok) throw new Error(r.statusText);
-        const now = Date.now();
+        if (!r.ok) throw new Error(`서버 응답 ${r.status}`);
+        const now = Date.now(), mode = alertMode();
         const items = ((await r.json()).items || []).filter((x) => x.epoch * 1000 > now + 2000).slice(0, NATIVE_MAX);
         const list = items.map((x) => ({
           id: nid(`${x.kind}:${x.id}@${x.fire_at}`),
           title: notifTitle(x),
           body: notifBody(x),
           schedule: { at: new Date(x.epoch * 1000), allowWhileIdle: true },
-          channelId: "alarms",
+          channelId: chId(x.kind, mode),
           extra: { kind: x.kind, id: x.id },
         }));
         const want = new Set(list.map((n) => n.id));
         const pend = (await ln.getPending())?.notifications || [];
-        const stale = pend.filter((n) => !want.has(Number(n.id))).map((n) => ({ id: Number(n.id) }));
+        const stale = pend.filter((n) => Number(n.id) !== TEST_ID && !want.has(Number(n.id))).map((n) => ({ id: Number(n.id) }));
         if (stale.length) await ln.cancel({ notifications: stale });
-        if (list.length) await ln.schedule({ notifications: list });  // 같은 id 는 덮어씀
-      } catch { /* 노트북이 꺼져 있으면 이미 예약된 것을 그대로 둠 */ }
+        if (list.length) await ln.schedule({ notifications: list });  // 같은 id 는 덮어씀 (방식을 바꾸면 채널도 바뀜)
+        setNstat({ at: Date.now(), count: list.length, err: "" });
+      } catch (e) {
+        // 노트북이 꺼져 있으면 이미 예약된 것을 그대로 둠
+        setNstat({ err: String(e?.message || e) });
+      }
       busy = false;
       if (again) { again = false; sync(); }
     }
@@ -106,7 +174,11 @@ export function NativeAlarms({ bump, onOpen }) {
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("cal-changed", sync);
     const id = setInterval(sync, 5 * 60000);
-    return () => { dead = true; if (window.__nativeAlarmSync === sync) delete window.__nativeAlarmSync; clearInterval(id); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("cal-changed", sync); };
+    return () => {
+      dead = true; if (window.__nativeAlarmSync === sync) delete window.__nativeAlarmSync;
+      clearInterval(id); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("cal-changed", sync);
+      handles.forEach((h) => { try { h?.remove?.(); } catch { /* 무시 */ } });
+    };
   }, []);
 
   useEffect(() => { window.__nativeAlarmSync?.(); }, [bump]);  // 에이전트가 일정·알람을 바꿈
@@ -128,6 +200,66 @@ export function NativeAlarms({ bump, onOpen }) {
   );
 }
 
+// ── 설정 창: 폰 알림 방식 + 알림 시험 + (앱 안) 권한·배터리 상태
+export function PhoneAlertSettings() {
+  const native = capNative();
+  const [mode, setMode] = useState(alertMode);
+  const [msg, setMsg] = useState("");
+  const [st, setSt] = useState(null);  // {perm, exact, battery, ver}
+  const [, tick] = useState(0);
+  async function refresh() {
+    if (!native) return;
+    const ln = LN(), o = {};
+    try { o.perm = permOK(await ln?.checkPermissions()); } catch { /* 무시 */ }
+    try { if (ln?.checkExactNotificationSetting) o.exact = (await ln.checkExactNotificationSetting())?.exact_alarm !== "denied"; } catch { /* 무시 */ }
+    try { if (BS()) o.battery = !!(await BS().batteryStatus())?.ignoring; } catch { /* 무시 */ }
+    try { o.ver = (await CAPP()?.getInfo?.())?.version; } catch { /* 무시 */ }
+    setSt(o);
+  }
+  useEffect(() => {
+    refresh();
+    const on = () => tick((n) => n + 1);
+    const vis = () => { if (document.visibilityState === "visible") refresh(); };
+    window.addEventListener("native-alarm-status", on);
+    document.addEventListener("visibilitychange", vis);
+    return () => { window.removeEventListener("native-alarm-status", on); document.removeEventListener("visibilitychange", vis); };
+  }, []);
+  const pick = (m) => { store.set(MODE_KEY, m); setMode(m); setMsg(""); window.__nativeAlarmSync?.(); };
+  const test = async () => { setMsg("…"); try { setMsg(await testAlert()); } catch (e) { setMsg(String(e?.message || e)); } refresh(); };
+  const act = (f) => async () => { try { await f(); } catch (e) { setMsg(String(e?.message || e)); } setTimeout(refresh, 800); };
+  const row = (label, ok, btn, f) => (
+    <div className="modal-row"><span className="hint">{label}: <b>{ok ? "켜짐" : "꺼짐"}</b></span>{!ok && btn && <button className="btn ghost sm" onClick={act(f)}>{btn}</button>}</div>
+  );
+  return (
+    <>
+      <h3>폰 알림 방식</h3>
+      <p className="hint">{native ? "알람·일정·할 일 마감이 이 폰에서 울리는 방식입니다. 앱을 열 때마다 7일 앞까지 폰에 예약해 두므로 앱을 닫아도 울려요."
+        : "폰 앱(비서)에서 적용됩니다. 이 화면이 열려 있을 때는 이 브라우저의 알람 소리·진동에도 적용돼요."}</p>
+      <div className="modal-row">
+        <div className="seg" role="radiogroup" aria-label="폰 알림 방식">
+          {ALERT_MODES.map(([k, lab]) => <button key={k} role="radio" aria-checked={mode === k} className={mode === k ? "on" : ""} onClick={() => pick(k)}>{lab}</button>)}
+        </div>
+      </div>
+      <div className="modal-row">
+        <span className="hint">{msg}</span>
+        <button className="btn ghost sm" onClick={test}>알림 시험 (5초 뒤)</button>
+      </div>
+      {native && st && (
+        <>
+          {row("알림 권한", st.perm, "켜기", async () => { const p = await LN().requestPermissions(); if (!permOK(p)) { if (BS()) await BS().openNotificationSettings(); else throw new Error("설정 → 앱 → 비서 → 알림에서 켜 주세요"); } window.dispatchEvent(new Event("alarm-perm-changed")); })}
+          {st.exact !== undefined && row("정확한 알람 (알람 및 리마인더)", st.exact, "켜기", () => LN().changeExactNotificationSetting())}
+          {st.battery !== undefined && row("배터리 최적화 제외 (화면 꺼져도 제때)", st.battery, "제외하기", () => BS().openBatterySettings())}
+          <p className="hint">
+            {nstat.at ? `폰에 예약된 알림 ${nstat.count}개 · ${hm(new Date(nstat.at))} 동기화` : "아직 동기화 전"}
+            {nstat.err ? ` · 문제: ${nstat.err}` : ""}
+            {st.ver && !BS() ? ` · 앱 ${st.ver} — '앱 받기'로 새 앱(1.2)을 설치하면 진동만·무음과 배터리 설정이 제대로 동작해요` : ""}
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
 // ── 소리 (WebAudio 로 만든 삐 소리 — 파일 없음). 휴대폰은 사용자가 한 번 누른 뒤에야 소리가 나므로 첫 터치에 깨워 둠
 let actx = null;
 function audio() {
@@ -140,6 +272,11 @@ function audio() {
 if (typeof window !== "undefined") {
   const wake = () => { audio(); window.removeEventListener("pointerdown", wake); };
   window.addEventListener("pointerdown", wake);
+}
+// 고른 방식대로 한 번 울림 (sv: 소리+진동, vib: 진동만, silent: 없음)
+function buzz(mode = alertMode()) {
+  if (mode === "sv") beep();
+  if (mode !== "silent") { try { navigator.vibrate?.([300, 150, 300]); } catch { /* 무시 */ } }
 }
 function beep() {
   const c = audio();
@@ -206,7 +343,7 @@ export function AlarmRinger({ bump }) {
     clearInterval(timer.current);
     if (!ring.length) return undefined;
     const t0 = Date.now();
-    const go = () => { beep(); navigator.vibrate?.([300, 150, 300]); };
+    const go = () => buzz();
     go();
     timer.current = setInterval(() => { if (Date.now() - t0 > 120000) clearInterval(timer.current); else go(); }, 1200);
     return () => clearInterval(timer.current);
@@ -272,7 +409,7 @@ export function AlarmNotice() {
         const ln = LN(); if (!ln) return setSt(null);
         const p = await ln.checkPermissions();
         if (p.display !== "granted")
-          return setSt({ msg: "폰 알림이 꺼져 있어서 알람이 울리지 않아요.", btn: "알림 켜기", act: async () => { await ln.requestPermissions(); } });
+          return setSt({ msg: "폰 알림이 꺼져 있어서 알람이 울리지 않아요.", btn: "알림 켜기", act: async () => { const q = await ln.requestPermissions(); if (!permOK(q) && BS()) await BS().openNotificationSettings(); } });
         if (ln.checkExactNotificationSetting) {
           const e = await ln.checkExactNotificationSetting();
           if (e?.exact_alarm && e.exact_alarm !== "granted")
