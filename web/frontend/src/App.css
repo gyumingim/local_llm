@@ -512,6 +512,38 @@ a { color: inherit; }
 .cal-days button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border); background: var(--bg); }
 .cal-days button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
 .cal-foot-btns { display: flex; gap: 6px; flex: none; }
+/* 가계부 탭 — 흑백, 숫자는 고정폭 숫자 */
+.ledger .cal-nav { margin-bottom: 10px; }
+.lg-totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lg-totals > div { border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; display: flex; flex-direction: column; min-width: 0; }
+.lg-totals small { font-size: 12px; color: var(--dim); }
+.lg-totals b { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-totals b.neg { color: var(--err); }
+.lg-form { margin-top: 10px; }
+.lg-bars { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 4px; }
+.lg-bar { display: grid; grid-template-columns: 96px 1fr auto; align-items: center; gap: 10px; font-size: 13px; }
+.lg-cat { color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-track { height: 8px; border-radius: 4px; background: var(--hover-main); overflow: hidden; }
+.lg-track i { display: block; height: 100%; border-radius: 4px; background: var(--accent); min-width: 2px; }
+.lg-amt { font-variant-numeric: tabular-nums; color: var(--text2); min-width: 76px; text-align: right; }
+.lg-list { margin-top: 8px; }
+.lg-day-h { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 4px; padding-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text2); }
+.lg-day-h small { font-weight: 400; color: var(--dim); font-variant-numeric: tabular-nums; }
+.lg-row { display: flex; align-items: center; gap: 10px; padding: 5px 0 5px 2px; }
+.lg-ico { width: 22px; text-align: center; flex: none; }
+.lg-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.lg-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-text small { font-size: 12px; color: var(--dim); }
+.lg-money { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.lg-money.inc { color: var(--dim); }
+.lg-row .icon-btn { opacity: 0.55; }
+.lg-row:hover .icon-btn { opacity: 1; }
+@media (max-width: 600px) {
+  .cal-tabs { gap: 0; overflow-x: auto; }
+  .cal-tabs button { padding: 6px 8px; font-size: 14px; white-space: nowrap; }
+  .lg-totals b { font-size: 15px; }
+  .lg-bar { grid-template-columns: 84px 1fr auto; }
+}
 .switch { position: relative; width: 40px; height: 24px; flex: none; }
 .switch input { opacity: 0; width: 0; height: 0; position: absolute; }
 .switch i { position: absolute; inset: 0; border-radius: 12px; background: var(--border-strong); transition: background 0.15s; cursor: pointer; }

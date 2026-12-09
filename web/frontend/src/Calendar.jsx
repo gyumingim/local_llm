@@ -1,5 +1,5 @@
-// 캘린더·알람·할 일 창 + 오른쪽 상시 패널 + 알람 울리기 (웹 화면이 열려 있는 동안)
-// 자료는 백엔드 /api/events · /api/alarms · /api/todos (data/calendar.json, 에이전트와 같은 파일)
+// 캘린더·알람·할 일·가계부 창 + 오른쪽 상시 패널 + 알람 울리기 (웹 화면이 열려 있는 동안)
+// 자료는 백엔드 /api/events · /api/alarms · /api/todos (data/calendar.json), /api/ledger (data/ledger.json) — 에이전트와 같은 파일
 import { useEffect, useRef, useState } from "react";
 import { Icon, store } from "./lib.jsx";
 
@@ -9,6 +9,7 @@ const sv = (d, w = 18, sw = 1.6) => (
 export const CalIcon = sv(<><rect x="3.5" y="4.5" width="13" height="12" rx="2" /><path d="M3.5 8.5h13M7 3v3M13 3v3" /></>, 17);
 const BellIcon = sv(<path d="M6 13.5V9a4 4 0 0 1 8 0v4.5l1.5 1.5h-11zM8.5 17h3" />, 16);
 export const TodoIcon = sv(<><rect x="3.5" y="3.5" width="13" height="13" rx="3" /><path d="M7 10l2.2 2.2L13.5 8" /></>, 16);
+export const WonIcon = sv(<><rect x="3" y="5" width="14" height="10.5" rx="2" /><path d="M3 8.5h14M6.5 12.5h3" /></>, 16);
 const ExpandIcon = sv(<path d="M12 3.5h4.5V8M8 16.5H3.5V12M16.5 3.5L11.5 8.5M3.5 16.5l5-5" />, 15);
 const PanelIcon = sv(<><rect x="3" y="4" width="14" height="12" rx="2" /><path d="M12.5 4v12" /></>, 17);
 export { PanelIcon };
@@ -548,9 +549,87 @@ function AlarmTab({ bump, onErr }) {
   );
 }
 
-// ── 캘린더·할 일·알람 창 (tab: cal | todo | alarm)
+// ── 가계부 (창 안): 달 넘기기, 합계, 분류별 막대, 날짜별 목록, 한 줄 입력 ("점심 9000" — 서버가 에이전트와 같은 코드로 읽음)
+const won = (n) => `${Number(n || 0).toLocaleString("ko-KR")}원`;
+const LICON = { 식비: "🍚", 카페: "☕", 교통: "🚌", 쇼핑: "🛍️", 생활: "🧺", "주거·통신": "🏠", 의료: "💊", "문화·여가": "🎬", 기타: "📦", 월급: "💰", 용돈: "💵", 기타수입: "💵" };
+function LedgerTab({ bump, onErr }) {
+  const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
+  const [sum, setSum] = useState(null);
+  const [entries, setEntries] = useState([]);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const mk = `${month.getFullYear()}-${pad(month.getMonth() + 1)}`;
+  const load = () => Promise.all([api("GET", `/api/ledger/summary?month=${mk}`), api("GET", `/api/ledger?month=${mk}`)])
+    .then(([s, l]) => { setSum(s); setEntries(l.entries); }).catch((e) => onErr(e.message));
+  useEffect(() => { load(); }, [mk, bump]);
+  const run = (p) => { onErr(""); return p.then(load).catch((e) => onErr(e.message)); };
+  function add() {
+    const text = q.trim();
+    if (!text || busy) return;
+    setBusy(true);
+    // 보고 있는 달이 이번 달이 아니고 글에 날짜 말이 없으면 그 달 1일로
+    const now = new Date(), cur = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
+    const body = cur || /어제|그제|그저께|일\s*전|\d+\s*월|\d+\/\d+/.test(text) ? { text } : { text, date: `${mk}-01` };
+    run(api("POST", "/api/ledger", body).then(() => setQ(""))).finally(() => setBusy(false));
+  }
+  const byDay = [];
+  for (const e of entries) { const last = byDay[byDay.length - 1]; if (last && last.day === e.date) last.items.push(e); else byDay.push({ day: e.date, items: [e] }); }
+  const max = Math.max(1, ...(sum?.by_category || []).map((c) => c.amount));
+  const go = (n) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
+  return (
+    <div className="ledger">
+      <div className="cal-nav">
+        <button className="icon-btn" aria-label="이전 달" onClick={() => go(-1)}>{Icon.sl}</button>
+        <span>{month.getFullYear()}년 {month.getMonth() + 1}월</span>
+        <button className="icon-btn" aria-label="다음 달" onClick={() => go(1)}>{Icon.sr}</button>
+        <button className="btn ghost sm" onClick={() => { const d = new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); }}>이번 달</button>
+      </div>
+      <div className="lg-totals">
+        <div><small>지출</small><b>{won(sum?.expense)}</b></div>
+        <div><small>수입</small><b>{won(sum?.income)}</b></div>
+        <div><small>남은 돈</small><b className={(sum?.balance || 0) < 0 ? "neg" : ""}>{(sum?.balance || 0) < 0 ? "−" : ""}{won(Math.abs(sum?.balance || 0))}</b></div>
+      </div>
+      <div className="cal-form lg-form">
+        <div className="cal-form-row">
+          <input className="ins" placeholder="예: 점심 9000 · 어제 택시 1.5만 · 월급 300만" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="done"
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) add(); }} />
+          <button className="btn" onClick={add} disabled={!q.trim() || busy}>기록</button>
+        </div>
+      </div>
+      {sum?.by_category?.length > 0 && (
+        <div className="lg-bars">
+          {sum.by_category.map((c) => (
+            <div key={c.category} className="lg-bar">
+              <span className="lg-cat">{LICON[c.category] || "📦"} {c.category}</span>
+              <span className="lg-track"><i style={{ width: `${(c.amount / max) * 100}%` }} /></span>
+              <span className="lg-amt">{won(c.amount)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="lg-list">
+        {byDay.map((g) => (
+          <div key={g.day} className="lg-day">
+            <h4 className="lg-day-h"><span>{kDate(g.day)}</span><small>{won(g.items.filter((e) => e.type === "expense").reduce((a, e) => a + e.amount, 0))}</small></h4>
+            {g.items.map((e) => (
+              <div key={e.id} className="lg-row">
+                <span className="lg-ico" aria-hidden="true">{LICON[e.category] || "📦"}</span>
+                <span className="lg-text"><span>{e.memo || e.category}</span><small>{e.category}</small></span>
+                <b className={"lg-money" + (e.type === "income" ? " inc" : "")}>{e.type === "income" ? "+" : "−"}{won(e.amount)}</b>
+                <button className="icon-btn" title="지우기" aria-label="기록 지우기" onClick={() => run(api("DELETE", `/api/ledger/${e.id}`))}>{Icon.x}</button>
+              </div>
+            ))}
+          </div>
+        ))}
+        {!entries.length && <div className="hint">이 달 기록이 없습니다. 채팅에서 "점심 9000원 썼어" 라고 해도 돼요.</div>}
+      </div>
+    </div>
+  );
+}
+
+// ── 캘린더·할 일·알람·가계부 창 (tab: cal | todo | alarm | ledger)
 export function CalendarPanel({ onClose, bump, tab: tab0 = "cal" }) {
-  const [tab, setTab] = useState(["cal", "todo", "alarm"].includes(tab0) ? tab0 : "cal");
+  const [tab, setTab] = useState(["cal", "todo", "alarm", "ledger"].includes(tab0) ? tab0 : "cal");
   const [err, setErr] = useState("");
   const [perm, setPerm] = useState(() => ("Notification" in window ? Notification.permission : "unsupported"));
   const askPerm = () => Notification.requestPermission().then(setPerm);
@@ -562,12 +641,14 @@ export function CalendarPanel({ onClose, bump, tab: tab0 = "cal" }) {
             <button className={tab === "cal" ? "on" : ""} onClick={() => setTab("cal")}>{CalIcon}캘린더</button>
             <button className={tab === "todo" ? "on" : ""} onClick={() => setTab("todo")}>{TodoIcon}할 일</button>
             <button className={tab === "alarm" ? "on" : ""} onClick={() => setTab("alarm")}>{BellIcon}알람</button>
+            <button className={tab === "ledger" ? "on" : ""} onClick={() => setTab("ledger")}>{WonIcon}가계부</button>
           </div>
           <button className="icon-btn" onClick={onClose} title="닫기">{Icon.x}</button>
         </div>
         {tab === "cal" && <MonthView bump={bump} onErr={setErr} />}
         {tab === "todo" && <div style={{ marginTop: 12 }}><TodoList bump={bump} onErr={setErr} /></div>}
         {tab === "alarm" && <AlarmTab bump={bump} onErr={setErr} />}
+        {tab === "ledger" && <LedgerTab bump={bump} onErr={setErr} />}
         {err && <div className="err" style={{ marginTop: 10 }}>{err}</div>}
         <div className="modal-row bottom">
           <p className="hint">{capNative() ? "앱이 폰 알람으로 예약합니다 (7일 앞까지, 앱을 열 때마다 갱신)." : `알람·일정 알림·할 일 마감은 이 화면(웹)이 열려 있을 때 울립니다.${pushOK() ? " 탭을 닫아도 받으려면 \"이 브라우저로 알림 받기\"." : perm === "granted" ? " 브라우저 알림 켜짐." : ""}`}</p>
@@ -589,6 +670,7 @@ export function SidePanel({ bump, onOpen, onClose }) {
     <aside className="rpanel" aria-label="캘린더와 할 일">
       <div className="rp-head">
         <span className="rp-title">캘린더 · 할 일</span>
+        <button className="icon-btn" onClick={() => onOpen("ledger")} title="가계부" aria-label="가계부 열기">{WonIcon}</button>
         <button className="icon-btn" onClick={() => onOpen("alarm")} title="알람" aria-label="알람 열기">{BellIcon}</button>
         <button className="icon-btn" onClick={() => onOpen("cal")} title="크게 보기 · 일정 추가" aria-label="크게 보기">{ExpandIcon}</button>
         <button className="icon-btn rp-close" onClick={onClose} title="닫기" aria-label="패널 닫기">{Icon.x}</button>

@@ -8,6 +8,7 @@
 # - /api/stop/{run_id} : 실행 중인 에이전트 중단
 # - /api/events, /api/alarms (GET·POST·PATCH·DELETE), /api/alarms/upcoming?hours=48 : 일정·알람 (data/calendar.json)
 # - /api/todos (GET?status=all|open|done · POST · PATCH · DELETE) : 할 일 (같은 파일)
+# - /api/ledger (GET?month=|start=&end=&type=&category= · POST {text} 또는 값 · PATCH · DELETE), /api/ledger/summary?month=YYYY-MM : 가계부 (data/ledger.json)
 # - /api/auth/* : 구글 로그인 (auth.py — GOOGLE_CLIENT_ID 가 있을 때만 켜짐, 켜지면 다른 /api/* 는 로그인 필요)
 # - /api/push/* : 웹 푸시 구독 + 20초마다 알람·일정 알림 보내기 (push.py)
 # 실행: cd web/backend && uvicorn main:app --port 8010
@@ -43,6 +44,7 @@ FEEDBACK_FILE = os.path.join(ROOT, "agent", "feedback.jsonl")  # 답 평가 (좋
 sys.path.insert(0, os.path.join(ROOT, "agent"))
 import file_tools  # noqa: E402  여러 형식 미리보기 (에이전트와 같은 코드)
 import calendar_store  # noqa: E402  일정·알람 저장소 (에이전트와 같은 코드·같은 파일)
+import ledger_store  # noqa: E402  가계부 저장소 (에이전트와 같은 코드·같은 파일)
 from datetime import datetime  # noqa: E402
 import asyncio  # noqa: E402
 import contextlib  # noqa: E402
@@ -349,6 +351,62 @@ def todos_patch(tid: str, t: TodoIn):
 def todos_delete(tid: str):
     if not _cal_call(calendar_store.delete_todo, tid):
         raise HTTPException(404, "없는 할 일")
+    return {"ok": True}
+
+
+class LedgerIn(BaseModel):
+    text: str | None = None      # 한 줄 입력 "점심 9000" — 서버가 에이전트와 같은 코드로 금액·분류·날짜를 읽음
+    date: str | None = None
+    type: str | None = None      # expense | income
+    amount: int | str | None = None
+    category: str | None = None
+    memo: str | None = None
+
+
+@app.get("/api/ledger")
+def ledger_list(month: str | None = None, start: str | None = None, end: str | None = None,
+                type: str | None = None, category: str | None = None):
+    if month and re.fullmatch(r"\d{4}-\d{2}", month):
+        start, end = _cal_call(ledger_store.month_range, month)
+    return {"entries": _cal_call(ledger_store.list_entries, start, end, type if type in ("expense", "income") else None, category or None)}
+
+
+@app.get("/api/ledger/summary")
+def ledger_summary(month: str | None = None):
+    if month and not re.fullmatch(r"\d{4}-\d{2}", month):
+        raise HTTPException(400, "month 는 YYYY-MM")
+    return _cal_call(ledger_store.summary, month)
+
+
+@app.post("/api/ledger")
+def ledger_add(e: LedgerIn):
+    fields = e.model_dump(exclude_none=True)
+    text = (fields.pop("text", "") or "").strip()
+    if text:
+        try:
+            parsed = ledger_store.parse_quick(text)
+        except ValueError:
+            raise HTTPException(400, "금액을 찾지 못했어요 (예: 점심 9000)")
+        fields = {**parsed, **fields}
+    if not fields.get("amount"):
+        raise HTTPException(400, "amount 또는 text 가 필요함")
+    return _cal_call(ledger_store.add_entry, **fields)
+
+
+@app.patch("/api/ledger/{eid}")
+def ledger_patch(eid: str, e: LedgerIn):
+    fields = e.model_dump(exclude_unset=True)
+    fields.pop("text", None)
+    out = _cal_call(ledger_store.update_entry, eid, **fields)
+    if out is None:
+        raise HTTPException(404, "없는 기록")
+    return out
+
+
+@app.delete("/api/ledger/{eid}")
+def ledger_delete(eid: str):
+    if not _cal_call(ledger_store.delete_entry, eid):
+        raise HTTPException(404, "없는 기록")
     return {"ok": True}
 
 

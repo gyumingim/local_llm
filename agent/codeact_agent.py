@@ -424,7 +424,7 @@ Helpers already available (call directly, no import needed):
 - image_search(query, k=3) -> 이미지를 찾아 images/ 에 내려받고 [{path, title, source, desc}] 를 돌려줌 (path 예: 'images/고양이_1.jpg', 그대로 쓰면 됨) (비전 모델이 검색어와 안 맞는 그림은 걸러 냄). 내려받은 그림은 사용자 화면에 자동으로 보인다. "~ 이미지/사진 찾아줘" 는 사이트 링크를 주지 말고 이것을 써라. 답에는 각 그림의 desc 와 출처 [제목](source) 를 적고, 그림 파일 경로·![]() 는 적지 마라
 - 이전 대화에서 만든·찾은 파일이 지금도 있다고 가정하거나 파일 이름을 짐작하지 마라. 그림은 아래 [지금 images/ 에 있는 그림] 목록의 이름만 쓰고, 목록이 없거나 원하는 그림이 없으면 image_search 로 다시 찾아라. 다른 파일은 os.listdir() 로 실제 이름을 먼저 확인하라
 - remember(fact) -> 사용자에 대해 계속 기억할 사실 저장 (다음 대화부터 자동 반영). 사용자가 "기억해"라고 하거나 이름·선호·환경처럼 계속 쓸 정보를 알려 주면 써라
-- 일정·알람은 이 도구로 (remember 나 .ics·.py 파일 말고): add_event(title, start, remind_min=None) · list_events(start_date, end_date) · set_alarm(time, label="", repeat="none") · list_alarms() · 할 일은 add_todo(title, due=None) · list_todos(). 시각은 위 [지금] 기준 절대 시각 "YYYY-MM-DDTHH:MM", repeat 는 none|daily|weekdays. 알람·알림은 사용자의 웹 화면이 열려 있을 때 울린다
+- 일정·알람은 이 도구로 (remember 나 .ics·.py 파일 말고): add_event(title, start, remind_min=None) · list_events(start_date, end_date) · set_alarm(time, label="", repeat="none") · list_alarms() · 할 일은 add_todo(title, due=None) · list_todos() · 가계부(지출·수입 기록)는 add_expense(amount, memo, category=None, date=None, type="expense") · list_expenses(start_date, end_date). 시각은 위 [지금] 기준 절대 시각 "YYYY-MM-DDTHH:MM", repeat 는 none|daily|weekdays. 알람·알림은 사용자의 웹 화면이 열려 있을 때 울린다
 - 웹페이지·게임·계산기 화면 등 브라우저에서 보는 결과물을 원하면 CSS·JS 를 모두 넣은 단일 .html 파일로 저장하라 (외부 파일·CDN 없이) — 사용자 화면 오른쪽 미리보기 창에서 바로 실행된다
 - read_file(path) -> 어떤 형식이든 글로 읽기: txt·md·csv·tsv·json·코드, pdf, docx, pptx, xlsx·xls, 한글 hwp·hwpx. 첨부 파일(uploads/)은 먼저 이걸로 읽고 답하라
 - 파일 만들기·고치기 (결과 파일은 사용자가 화면에서 내려받는다. 원본 첨부는 덮어쓰지 말고 새 이름으로 저장):
@@ -875,7 +875,8 @@ def _cal_list_todos(status="open"):
 
 
 _TODO_TOOLS = ("add_todo", "list_todos", "complete_todo", "delete_todo")
-_CAL_TOOLS = ("add_event", "list_events", "delete_event", "set_alarm", "list_alarms", "change_alarm") + _TODO_TOOLS
+_LEDGER_TOOLS = ("add_expense", "list_expenses", "ledger_summary", "delete_expense")
+_CAL_TOOLS = ("add_event", "list_events", "delete_event", "set_alarm", "list_alarms", "change_alarm") + _TODO_TOOLS + _LEDGER_TOOLS
 # 사용자 글에 날짜·시각 말이 하나도 없으면 모델이 지어낸 마감은 버림
 _WHEN_WORDS = re.compile(r"\d|오늘|내일|모레|글피|요일|이번|다음|주말|월말|까지|마감|아침|저녁|오전|오후|밤|점심|새벽|낮|정오|자정|뒤|후에")
 _ALL_WORDS = re.compile(r"전부|모두|다\s*(지워|삭제|끝|완료|했|체크)|싹|all", re.I)
@@ -965,6 +966,146 @@ def _todo_tool(name, args, task, now):
     raise ValueError(f"모르는 도구 {name}")
 
 
+# ── 가계부 (agent/ledger_store.py — data/ledger.json). 금액·날짜는 코드가 사용자 글에서 읽음 (9b 는 숫자에 약함)
+import ledger_store as _led  # noqa: E402  (같은 폴더)
+
+
+def _led_add_expense(amount, memo="", category=None, date=None, type="expense"):
+    """namespace 에 주입 — 가계부 기록 → 확인 문장"""
+    e = _led.add_entry(amount=amount, memo=memo, category=category, date=date, type=type)
+    emit({"t": "calendar"})
+    return f"가계부에 기록: {_led.k_entry(e)}"
+
+
+def _led_list_expenses(start_date=None, end_date=None):
+    return [_led.k_entry(e) for e in _led.list_entries(start_date, end_date)] or "기록 없음"
+
+
+def _led_period(args, task, now):
+    """→ (시작 date, 끝 date, 이름). 사용자 글의 말이 모델 값보다 먼저"""
+    t = now.date()
+    p = str(args.get("period") or "").replace(" ", "")
+    tx = task.replace(" ", "")
+    for w, key in (("지난달", "지난달"), ("저번달", "지난달"), ("이번주", "이번주"), ("이번달", "이번달"), ("어제", "어제"), ("오늘", "오늘")):
+        if w in tx:
+            p = key
+            break
+    first = t.replace(day=1)
+    if p == "오늘":
+        return t, t, "오늘"
+    if p == "어제":
+        y = t - _td(days=1)
+        return y, y, "어제"
+    if p == "이번주":
+        mon = t - _td(days=t.weekday())
+        return mon, mon + _td(days=6), "이번 주"
+    if p == "지난달":
+        last = first - _td(days=1)
+        return last.replace(day=1), last, f"{last.month}월"
+    return first, (first + _td(days=32)).replace(day=1) - _td(days=1), "이번 달"
+
+
+def _led_month(args, task, now):
+    """→ 'YYYY-MM'. '지난달'·'N월' 은 코드가 읽음"""
+    t = now.date()
+    tx = task.replace(" ", "")
+    if "지난달" in tx or "저번달" in tx:
+        return (t.replace(day=1) - _td(days=1)).strftime("%Y-%m")
+    m = re.search(r"(\d{1,2})월", task)
+    if m and 1 <= int(m.group(1)) <= 12:
+        mo = int(m.group(1))
+        return f"{t.year if mo <= t.month else t.year - 1}-{mo:02d}"
+    raw = str(args.get("month") or "")
+    if re.fullmatch(r"\d{4}-\d{2}", raw) and now.year - 1 <= int(raw[:4]) <= now.year and 1 <= int(raw[5:]) <= 12:
+        return raw
+    return t.strftime("%Y-%m")
+
+
+def _ledger_tool(name, args, task, now):
+    """가계부 도구 실행 → 답 문장 (코드 틀, 모델 다시 안 부름)"""
+    today = now.date()
+    if name == "add_expense":
+        amount, span = _led.find_amount(task)
+        if not amount:  # 글에 금액이 없으면 모델 값 (그래도 없으면 물어봄)
+            try:
+                amount = int(float(str(args.get("amount") or 0).replace(",", "")))
+            except ValueError:
+                amount = 0
+        if amount <= 0:
+            return "얼마였는지 알려 주세요. (예: '점심 9000원')"
+        typ = "income" if (str(args.get("type") or "") == "income" or _led.guess_type(task) == "income") else "expense"
+        memo = re.sub(r"\s+", " ", str(args.get("memo") or "")).strip()
+        memo = _led.clean_memo(memo, _led.find_amount(memo)[1]) if memo else ""
+        if not memo or memo.lower() in ("memo", "메모", "내용", "지출", "수입"):
+            memo = _led.clean_memo(task, span)
+        cats = _led.INCOME_CATS if typ == "income" else _led.EXPENSE_CATS
+        guess = _led.guess_category(memo + " " + task, typ)
+        cat = guess if guess not in ("기타", "기타수입") else (args.get("category") if args.get("category") in cats else guess)
+        day = _led.parse_day(task, today)
+        if day is None and args.get("date") and re.search(r"어제|그제|그저께|일\s*전|\d+\s*일|\d+/\d+", task):
+            try:
+                d = _cal.parse_dt(args["date"]).date()
+                day = d if today - _td(days=366) <= d <= today else None
+            except Exception:
+                day = None
+        e = _led.add_entry(amount=amount, memo=memo, category=cat, date=str(day or today), type=typ)
+        emit({"t": "calendar"})
+        s = _led.summary(e["date"][:7])
+        mname = "이번 달" if e["date"][:7] == today.strftime("%Y-%m") else f"{int(e['date'][5:7])}월"
+        when = "" if e["date"] == str(today) else ("어제 " if e["date"] == str(today - _td(days=1)) else f"{int(e['date'][5:7])}/{int(e['date'][8:10])} ")
+        memo_s = f" ({e['memo']})" if e["memo"] and e["memo"] != e["category"] else ""
+        if typ == "income":
+            return f"{_led.ICONS.get(e['category'], '💵')} {when}{e['category']}{memo_s} {_led.k_won(e['amount'])} 수입으로 기록했어요 ({mname} 수입 {_led.k_won(s['income'])})."
+        return f"{_led.ICONS.get(e['category'], '📦')} {when}{e['category']}{memo_s} {_led.k_won(e['amount'])} 기록했어요 ({mname} 지출 {_led.k_won(s['expense'])})."
+    if name == "list_expenses":
+        a, b, label = _led_period(args, task, now)
+        cat = args.get("category") if args.get("category") in (_led.EXPENSE_CATS + _led.INCOME_CATS) else None
+        es = _led.list_entries(str(a), str(b), category=cat)
+        if not es:
+            return f"{label}{' ' + cat if cat else ''} 기록이 없어요."
+        exp = sum(e["amount"] for e in es if e["type"] == "expense")
+        inc = sum(e["amount"] for e in es if e["type"] == "income")
+        head = f"**{label}{' ' + cat if cat else ''} 가계부** — 지출 {_led.k_won(exp)}" + (f" · 수입 {_led.k_won(inc)}" if inc else "") + f" ({len(es)}건)"
+        lines = [head, ""] + ["- " + _led.k_entry(e, with_date=(a != b)) for e in es[:20]]
+        if len(es) > 20:
+            lines.append(f"- … 외 {len(es) - 20}건")
+        return "\n".join(lines)
+    if name == "ledger_summary":
+        month = _led_month(args, task, now)
+        s = _led.summary(month)
+        mname = f"{int(month[5:])}월" if month[:4] == str(today.year) else f"{month[:4]}년 {int(month[5:])}월"
+        if not s["count"]:
+            return f"{mname} 가계부 기록이 없어요."
+        lines = [f"**{mname} 가계부**", "", f"- 지출 {_led.k_won(s['expense'])} · 수입 {_led.k_won(s['income'])} · 남은 돈 {s['balance']:,}원"]
+        if s["by_category"]:
+            lines += ["", "지출 많은 순:"]
+            for i, c in enumerate(s["by_category"][:5], 1):
+                pct = round(c["amount"] * 100 / s["expense"]) if s["expense"] else 0
+                lines.append(f"{i}. {_led.ICONS.get(c['category'], '📦')} {c['category']} {_led.k_won(c['amount'])} ({pct}%)")
+        return "\n".join(lines)
+    if name == "delete_expense":
+        which = str(args.get("which") or "").strip()
+        es = _led.list_entries(str(today - _td(days=62)), None)
+        if not es:
+            return "지울 가계부 기록이 없어요."
+        if not which or which.lower() in ("last", "방금", "마지막", "최근") or re.search(r"방금|마지막|최근|아까", task):
+            hit = [max(es, key=lambda e: e.get("created") or "")]
+        else:
+            w = re.sub(r"\s*(기록|내역|지출|은|는|을|를)$", "", which).replace(" ", "")
+            hit = [e for e in es if w and (w in (e.get("memo") or "").replace(" ", "") or w == e.get("category"))]
+            amt = _led.parse_amount(task)
+            if amt:
+                hit = [e for e in hit if e["amount"] == amt] or hit
+        if not hit:
+            return "해당하는 기록을 찾지 못했어요. '이번 달 가계부 보여줘' 라고 하면 내역을 볼 수 있어요."
+        if len(hit) > 1:
+            return "여러 개가 맞아요 — 어느 것인지 알려 주세요 (금액을 같이 말하면 좋아요):\n\n" + "\n".join("- " + _led.k_entry(e) for e in hit[:10])
+        _led.delete_entry(hit[0]["id"])
+        emit({"t": "calendar"})
+        return f"🗑️ 가계부에서 지웠어요: {_led.k_entry(hit[0])}"
+    raise ValueError(f"모르는 도구 {name}")
+
+
 def _cal_range(args, now):
     """list_events 의 range → (시작 날짜, 끝 날짜, 이름)"""
     t = now.date()
@@ -1001,6 +1142,8 @@ def _cal_tool(name, args, task):
     now = _dtm.now().replace(second=0, microsecond=0)
     if name in _TODO_TOOLS:
         return _todo_tool(name, args, task, now)
+    if name in _LEDGER_TOOLS:
+        return _ledger_tool(name, args, task, now)
     if name == "add_event":
         title = re.sub(r"\s+", " ", str(args.get("title") or "")).strip()
         if not title or title.lower() in ("title", "제목", "일정"):
@@ -1169,6 +1312,23 @@ _TOOLS = [
     {"type": "function", "function": {"name": "delete_todo", "description": "할 일을 목록에서 지운다.",
         "parameters": {"type": "object", "properties": {
             "which": {"type": "string", "description": "할 일 제목의 일부, all, 또는 완료(끝낸 것 전부)"}}, "required": ["which"]}}},
+    {"type": "function", "function": {"name": "add_expense", "description": "가계부에 쓴 돈·받은 돈을 기록한다 ('점심 9000원', '커피 4500원 썼어', '월급 들어왔어'). 금액이 있는 소비·수입 말이면 이것.",
+        "parameters": {"type": "object", "properties": {
+            "amount": {"type": "integer", "description": "금액 (원)"},
+            "memo": {"type": "string", "description": "무엇에 썼는지 짧게 (금액·날짜 말은 빼고)"},
+            "category": {"type": "string", "enum": list(_led.EXPENSE_CATS + _led.INCOME_CATS)},
+            "date": {"type": "string", "description": "날짜를 말했을 때만 YYYY-MM-DD"},
+            "type": {"type": "string", "enum": ["expense", "income"], "description": "받은 돈이면 income"}}, "required": ["amount", "memo"]}}},
+    {"type": "function", "function": {"name": "list_expenses", "description": "가계부 기록(쓴 돈 내역)을 보여 준다 ('이번 주 뭐에 썼어?', '오늘 지출').",
+        "parameters": {"type": "object", "properties": {
+            "period": {"type": "string", "enum": ["오늘", "어제", "이번 주", "이번 달", "지난 달"], "description": "말이 없으면 이번 달"},
+            "category": {"type": "string", "enum": list(_led.EXPENSE_CATS + _led.INCOME_CATS)}}, "required": []}}},
+    {"type": "function", "function": {"name": "ledger_summary", "description": "한 달 가계부 합계·분류별 지출을 요약한다 ('이번 달 얼마 썼어?', '지난달 가계부').",
+        "parameters": {"type": "object", "properties": {
+            "month": {"type": "string", "description": "YYYY-MM, 말이 없으면 이번 달"}}, "required": []}}},
+    {"type": "function", "function": {"name": "delete_expense", "description": "가계부 기록을 지운다 ('방금 기록 지워', '커피 기록 삭제').",
+        "parameters": {"type": "object", "properties": {
+            "which": {"type": "string", "description": "last(방금 것) 또는 메모·분류의 일부"}}, "required": ["which"]}}},
     {"type": "function", "function": {"name": "get_weather", "description": "실시간 날씨와 3일 예보. 날씨·기온·비/눈·우산 질문에 쓴다.",
         "parameters": {"type": "object", "properties": {"city": {"type": "string", "description": "영어 도시 이름 (서울→Seoul, 부산→Busan). 장소가 없으면 이전 대화의 장소, 그것도 없으면 Seoul"},
                                                       "days": {"type": "array", "items": {"type": "string", "enum": ["오늘", "내일", "모레"]},
@@ -1181,7 +1341,8 @@ _TOOLS = [
 _TOOL_SYS = ("너는 사용자의 개인 비서다. 인사·잡담·변하지 않는 상식·번역·글쓰기·조언은 도구 없이 한국어로 짧고 자연스럽게 바로 답한다. "
              "날씨는 get_weather, 최신·현재 정보는 web_search, 계산·사진·파일·여러 단계 작업은 use_agent 를 부른다. "
              "일정 저장·보기·지우기는 add_event·list_events·delete_event, 알람은 set_alarm·list_alarms·change_alarm, "
-             "할 일(해야 할 일·살 것·마감)은 add_todo·list_todos·complete_todo·delete_todo 를 부른다 (날짜·시각은 [지금]·[날짜표] 기준 절대 시각으로). 확실하지 않은 사실은 지어내지 마라.")
+             "할 일(해야 할 일·살 것·마감)은 add_todo·list_todos·complete_todo·delete_todo, "
+             "가계부(돈 쓴 것·받은 것 기록·내역·합계)는 add_expense·list_expenses·ledger_summary·delete_expense 를 부른다 (날짜·시각은 [지금]·[날짜표] 기준 절대 시각으로). 확실하지 않은 사실은 지어내지 마라.")
 
 
 def _tool_call(messages):
@@ -1340,7 +1501,8 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
           "save_skill": _save_skill, "use_skill": _use_skill, "run_py": _run_py,
           "search_codebase": _search_codebase, "grep_code": _grep_code,
           "add_event": _cal_add_event, "list_events": _cal_list_events, "set_alarm": _cal_set_alarm, "list_alarms": _cal_list_alarms,
-          "add_todo": _cal_add_todo, "list_todos": _cal_list_todos}
+          "add_todo": _cal_add_todo, "list_todos": _cal_list_todos,
+          "add_expense": _led_add_expense, "list_expenses": _led_list_expenses}
     _sk = _load_skills()
     _hint = ("\nSaved skills available via use_skill(name): " + ", ".join(_sk)) if _sk else ""
     # md 압축 메모리: PROJECT_MAP.md 있으면 프로젝트 구조를 자동 주입 (32K 안에서 전체 파악)
