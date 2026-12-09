@@ -10,3 +10,7 @@ pymupdf
 python-docx
 python-pptx
 python-hwpx
+# 구글 로그인 (auth.py) · 웹 푸시 (push.py)
+itsdangerous
+PyJWT[crypto]
+pywebpush

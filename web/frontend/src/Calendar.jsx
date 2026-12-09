@@ -218,6 +218,52 @@ export function AlarmRinger({ bump }) {
   );
 }
 
+// ── 웹 푸시: 이 브라우저(데스크톱)로 알림 받기 — 탭을 닫아도 백엔드가 보냄 (web/backend/push.py, public/sw.js)
+// 앱(Capacitor) 안에서는 폰 알람(NativeAlarms)이 있으므로 숨김
+const pushOK = () => !capNative() && window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+function b64u(s) {
+  const b = atob((s + "=".repeat((4 - (s.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+}
+function PushToggle({ onErr }) {
+  const [st, setSt] = useState(() => (pushOK() ? "checking" : "no")); // no | checking | off | on | busy
+  useEffect(() => {
+    if (!pushOK()) return;
+    navigator.serviceWorker.getRegistration("/")
+      .then((reg) => reg?.pushManager.getSubscription())
+      .then((sub) => {
+        setSt(sub ? "on" : "off");
+        if (sub) api("POST", "/api/push/subscribe", sub.toJSON()).catch(() => {}); // 서버가 구독을 잃었어도 다시 등록
+      })
+      .catch(() => setSt("off"));
+  }, []);
+  async function turnOn() {
+    setSt("busy"); onErr("");
+    try {
+      const p = await Notification.requestPermission();
+      if (p !== "granted") throw new Error("브라우저 알림이 차단돼 있습니다 — 주소창 왼쪽 아이콘에서 알림을 허용하세요.");
+      const reg = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+      const { key } = await api("GET", "/api/push/key");
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+      await api("POST", "/api/push/subscribe", sub.toJSON());
+      setSt("on");
+    } catch (e) { onErr("알림 켜기 실패: " + (e?.message || e)); setSt("off"); }
+  }
+  async function turnOff() {
+    setSt("busy");
+    try {
+      const sub = await (await navigator.serviceWorker.getRegistration("/"))?.pushManager.getSubscription();
+      if (sub) { await api("POST", "/api/push/unsubscribe", { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+      setSt("off");
+    } catch (e) { onErr("알림 끄기 실패: " + (e?.message || e)); setSt("on"); }
+  }
+  if (st === "no" || st === "checking") return null;
+  if (st === "on") return <button className="btn ghost sm push-on" onClick={turnOff} title="탭을 닫아도 이 브라우저로 알람·일정 알림이 옵니다">브라우저 알림 켜짐 · 끄기</button>;
+  return <button className="btn ghost sm" onClick={turnOn} disabled={st === "busy"} title="탭을 닫아도 이 브라우저로 알람·일정 알림을 받습니다 (노트북이 켜져 있을 때)">이 브라우저로 알림 받기</button>;
+}
+
 // ── 캘린더·알람 창
 export function CalendarPanel({ onClose, bump }) {
   const today = ymd(new Date());
@@ -366,10 +412,11 @@ export function CalendarPanel({ onClose, bump }) {
 
         {err && <div className="err" style={{ marginTop: 10 }}>{err}</div>}
         <div className="modal-row bottom">
-          <p className="hint">{capNative() ? "앱이 폰 알람으로 예약합니다 (7일 앞까지, 앱을 열 때마다 갱신)." : `알람·일정 알림은 이 화면(웹)이 열려 있을 때 울립니다.${perm === "granted" ? " 브라우저 알림 켜짐." : ""}`}</p>
+          <p className="hint">{capNative() ? "앱이 폰 알람으로 예약합니다 (7일 앞까지, 앱을 열 때마다 갱신)." : `알람·일정 알림은 이 화면(웹)이 열려 있을 때 울립니다.${pushOK() ? " 탭을 닫아도 받으려면 \"이 브라우저로 알림 받기\"." : perm === "granted" ? " 브라우저 알림 켜짐." : ""}`}</p>
           <span className="cal-foot-btns">
             <button className="btn ghost sm" onClick={beep} title="소리가 나는지 확인 (휴대폰은 한 번 눌러 둬야 소리가 납니다)">소리 시험</button>
-            {perm === "default" && !capNative() && <button className="btn ghost sm" onClick={askPerm}>알림 허용</button>}
+            {perm === "default" && !capNative() && !pushOK() && <button className="btn ghost sm" onClick={askPerm}>알림 허용</button>}
+            <PushToggle onErr={setErr} />
           </span>
         </div>
       </div>

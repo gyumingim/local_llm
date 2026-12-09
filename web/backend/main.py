@@ -7,6 +7,8 @@
 # - /api/memory : 에이전트가 remember() 로 저장한 기억 보기·지우기
 # - /api/stop/{run_id} : 실행 중인 에이전트 중단
 # - /api/events, /api/alarms (GET·POST·PATCH·DELETE), /api/alarms/upcoming?hours=48 : 일정·알람 (data/calendar.json)
+# - /api/auth/* : 구글 로그인 (auth.py — GOOGLE_CLIENT_ID 가 있을 때만 켜짐, 켜지면 다른 /api/* 는 로그인 필요)
+# - /api/push/* : 웹 푸시 구독 + 20초마다 알람·일정 알림 보내기 (push.py)
 # 실행: cd web/backend && uvicorn main:app --port 8010
 import base64
 import json
@@ -41,9 +43,26 @@ sys.path.insert(0, os.path.join(ROOT, "agent"))
 import file_tools  # noqa: E402  여러 형식 미리보기 (에이전트와 같은 코드)
 import calendar_store  # noqa: E402  일정·알람 저장소 (에이전트와 같은 코드·같은 파일)
 from datetime import datetime  # noqa: E402
+import asyncio  # noqa: E402
+import contextlib  # noqa: E402
+import auth  # noqa: E402  구글 로그인
+import push  # noqa: E402  웹 푸시
 MAX_UPLOAD = 20 * 1024 * 1024
+push.PUBLIC_SUB = auth.PUBLIC_URL
 
-app = FastAPI(title="local_llm web")
+
+@contextlib.asynccontextmanager
+async def lifespan(_app):
+    task = asyncio.create_task(push.sender_loop())  # 탭을 닫아도 오는 알람 (구독한 브라우저가 있을 때만 일함)
+    try:
+        yield
+    finally:
+        task.cancel()
+
+
+app = FastAPI(title="local_llm web", lifespan=lifespan)
+app.include_router(auth.router)
+app.include_router(push.router)
 RUNS: dict[str, subprocess.Popen] = {}  # 실행 중인 에이전트 (중단용)
 
 
@@ -55,6 +74,14 @@ async def sandbox_workspace(request: Request, call_next):
         resp.headers["Content-Security-Policy"] = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads"
         resp.headers["Cache-Control"] = "no-store"
     return resp
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    """로그인이 켜져 있으면 /api/auth/* 밖의 /api/* 는 세션 쿠키가 있어야 함 (채팅 SSE·캘린더 포함)"""
+    if auth.needs_login(request.url.path) and request.method != "OPTIONS" and not auth.current_user(request):
+        return auth.unauthorized()
+    return await call_next(request)
 
 
 def snapshot():

@@ -105,7 +105,7 @@ function Sources({ items }) {
   );
 }
 
-export default function App() {
+export default function App({ account }) {
   const [models, setModels] = useState([]);
   const [model, setModel] = useState(store.get("model", ""));
   const [convs, setConvs] = useState(() => store.get("convs", [])); // [{id, title, customTitle, pinned, projectId, msgs, updated}]
@@ -518,6 +518,12 @@ export default function App() {
         </nav>
         <button className="side-foot cal-open" onClick={() => { setCal(true); if (window.innerWidth <= 900) setSide(false); }} title="일정·알람">{CalIcon}<span>캘린더 · 알람</span></button>
         <button className="side-foot" onClick={() => setModal("settings")} title="공통 지침·기억 설정">{Icon.gear}<span>설정 · 지침 · 기억</span></button>
+        {account?.auth && account.user && (
+          <div className="side-foot side-account" title={account.user.email}>
+            <span className="acct-name">{account.user.name || account.user.email}</span>
+            <button className="btn ghost sm" onClick={async () => { try { await fetch("/api/auth/logout", { method: "POST" }); } catch { /* 무시 */ } window.location.reload(); }}>로그아웃</button>
+          </div>
+        )}
       </aside>
       {side && <div className="scrim" onClick={() => setSide(false)} />}
 

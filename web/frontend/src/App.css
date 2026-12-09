@@ -507,3 +507,14 @@ a { color: inherit; }
   .cal-cell { aspect-ratio: 1 / 0.95; }
   .modal-row.bottom { flex-direction: column; align-items: stretch; gap: 8px; }
 }
+
+/* ── 로그인 (Auth.jsx) · 계정 ─────────────────────── */
+.login-screen { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg); }
+.login-card { width: min(360px, 100%); text-align: center; border: 1px solid var(--border); border-radius: 18px; padding: 32px 24px; box-shadow: var(--shadow); }
+.login-card .brand { font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+.login-btn { width: 100%; margin-top: 16px; padding: 12px; font-size: 15px; }
+.login-card .err { margin: 12px 0 0; }
+.side-foot.side-account { border-top: 0; padding-top: 6px; cursor: default; }
+.side-foot.side-account:hover { background: transparent; }
+.side-account .acct-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cal-foot-btns .push-on { color: var(--text); }

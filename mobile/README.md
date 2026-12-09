@@ -46,3 +46,10 @@ copy app\build\outputs\apk\debug\app-debug.apk ..\dist\assistant-debug.apk
 - 한계: 예약은 앱(페이지)이 열릴 때만 갱신된다. 앱을 7일 넘게 안 열면 그 뒤 반복 알람은 안 울린다.
   노트북이 꺼져 있으면 갱신을 건너뛰고 이미 예약된 것은 그대로 울린다. 한 번 알람은 울린 뒤 자동으로 꺼지지 않지만(웹의 "끄기"가 하던 일) 지난 시각이라 다시 예약되지 않는다.
 - 폰에서 직접 시험해 보지는 않았다.
+
+## 구글 로그인 (앱) — 설정은 `docs/LOGIN_PUSH.md`
+
+구글이 WebView 안 로그인을 막으므로(disallowed_useragent) 앱은 `@capacitor/browser` 로 시스템 브라우저(크롬 맞춤 탭)에서
+`/api/auth/login?app=1` 을 연다. 로그인 뒤 서버가 `com.personal.assistant://auth?code=<1회용 60초 코드>` 로 앱을 부르고
+(AndroidManifest 의 intent-filter), 페이지(`web/frontend/src/Auth.jsx`)가 App `appUrlOpen` 을 받아 `/api/auth/exchange?code=` 로 세션 쿠키를 받는다.
+이 때문에 2026-12-09 APK 부터 Browser 플러그인이 들어 있다 (옛 APK 는 로그인 불가 → 새로 설치).
