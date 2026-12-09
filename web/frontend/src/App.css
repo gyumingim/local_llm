@@ -548,6 +548,22 @@ a { color: inherit; }
 .lg-money.inc { color: var(--dim); }
 .lg-row .icon-btn { opacity: 0.55; }
 .lg-row:hover .icon-btn { opacity: 1; }
+/* 오른쪽 패널의 가계부 요약 */
+.lg-mini-totals { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+.lg-mini-totals > div { border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; display: flex; flex-direction: column; min-width: 0; }
+.lg-mini-totals:hover > div { background: var(--hover-main); }
+.lg-mini-totals:focus-visible > div { outline: 2px solid var(--accent); }
+.lg-mini-totals small { font-size: 11.5px; color: var(--dim); }
+.lg-mini-totals b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-mini-totals b.neg { color: var(--err); }
+.lg-mini-form { margin-top: 8px; display: flex; gap: 6px; }
+.lg-mini-form .ins { flex: 1; min-width: 0; }
+.lg-mini .lg-bars { margin: 10px 0 2px; gap: 5px; }
+.lg-mini .lg-bar { grid-template-columns: 74px 1fr auto; gap: 8px; font-size: 12.5px; }
+.lg-mini .lg-amt { min-width: 0; }
+.lg-mini .lg-list { margin-top: 4px; }
+.lg-mini .lg-row { padding: 3px 0; font-size: 13.5px; }
+.lg-mini .hint { font-size: 12.5px; }
 @media (max-width: 600px) {
   .cal-tabs { gap: 0; overflow-x: auto; }
   .cal-tabs button { padding: 6px 8px; font-size: 14px; white-space: nowrap; }

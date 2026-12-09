@@ -628,6 +628,61 @@ function LedgerTab({ bump, onErr }) {
   );
 }
 
+// ── 가계부 요약 (오른쪽 상시 패널): 이번 달 지출·남은 돈, 많이 쓴 분류 3개, 최근 기록 4개, 한 줄 입력
+function LedgerMini({ bump, onErr, onOpen }) {
+  const [sum, setSum] = useState(null);
+  const [entries, setEntries] = useState([]);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const d = new Date(), mk = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  const load = () => Promise.all([api("GET", `/api/ledger/summary?month=${mk}`), api("GET", `/api/ledger?month=${mk}`)])
+    .then(([s, l]) => { setSum(s); setEntries(l.entries); }).catch((e) => onErr(e.message));
+  useEffect(() => { load(); }, [mk, bump]);
+  function add() {
+    const text = q.trim();
+    if (!text || busy) return;
+    setBusy(true); onErr("");
+    api("POST", "/api/ledger", { text }).then(() => { setQ(""); return load(); }).catch((e) => onErr(e.message)).finally(() => setBusy(false));
+  }
+  const cats = (sum?.by_category || []).slice(0, 3);
+  const max = Math.max(1, ...cats.map((c) => c.amount));
+  const recent = [...entries].sort((a, b) => (b.date + (b.created || "")).localeCompare(a.date + (a.created || ""))).slice(0, 4);
+  return (
+    <div className="ledger lg-mini">
+      <button className="lg-mini-totals" onClick={() => onOpen("ledger")} title="가계부 크게 보기">
+        <div><small>{d.getMonth() + 1}월 지출</small><b>{won(sum?.expense)}</b></div>
+        <div><small>남은 돈</small><b className={(sum?.balance || 0) < 0 ? "neg" : ""}>{(sum?.balance || 0) < 0 ? "−" : ""}{won(Math.abs(sum?.balance || 0))}</b></div>
+      </button>
+      <div className="cal-form-row lg-mini-form">
+        <input className="ins" placeholder="점심 9000" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="done"
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) add(); }} />
+        <button className="btn sm" onClick={add} disabled={!q.trim() || busy}>기록</button>
+      </div>
+      {cats.length > 0 && (
+        <div className="lg-bars">
+          {cats.map((c) => (
+            <div key={c.category} className="lg-bar">
+              <span className="lg-cat">{LICON[c.category] || "📦"} {c.category}</span>
+              <span className="lg-track"><i style={{ width: `${(c.amount / max) * 100}%` }} /></span>
+              <span className="lg-amt">{won(c.amount)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="lg-list">
+        {recent.map((e) => (
+          <div key={e.id} className="lg-row">
+            <span className="lg-ico" aria-hidden="true">{LICON[e.category] || "📦"}</span>
+            <span className="lg-text"><span>{e.memo || e.category}</span><small>{kDate(e.date)}</small></span>
+            <b className={"lg-money" + (e.type === "income" ? " inc" : "")}>{e.type === "income" ? "+" : "−"}{won(e.amount)}</b>
+          </div>
+        ))}
+        {!entries.length && <div className="hint">이번 달 기록이 없어요. 채팅에서 "점심 9000원 썼어" 라고 해도 돼요.</div>}
+      </div>
+    </div>
+  );
+}
+
 // ── 캘린더·할 일·알람·가계부 창 (tab: cal | todo | alarm | ledger)
 export function CalendarPanel({ onClose, bump, tab: tab0 = "cal" }) {
   const [tab, setTab] = useState(["cal", "todo", "alarm", "ledger"].includes(tab0) ? tab0 : "cal");
@@ -668,9 +723,9 @@ export function CalendarPanel({ onClose, bump, tab: tab0 = "cal" }) {
 export function SidePanel({ bump, onOpen, onClose }) {
   const [err, setErr] = useState("");
   return (
-    <aside className="rpanel" aria-label="캘린더와 할 일">
+    <aside className="rpanel" aria-label="캘린더, 할 일, 가계부">
       <div className="rp-head">
-        <span className="rp-title">캘린더 · 할 일</span>
+        <span className="rp-title">캘린더 · 할 일 · 가계부</span>
         <button className="icon-btn" onClick={() => onOpen("ledger")} title="가계부" aria-label="가계부 열기">{WonIcon}</button>
         <button className="icon-btn" onClick={() => onOpen("alarm")} title="알람" aria-label="알람 열기">{BellIcon}</button>
         <button className="icon-btn" onClick={() => onOpen("cal")} title="크게 보기 · 일정 추가" aria-label="크게 보기">{ExpandIcon}</button>
@@ -680,6 +735,8 @@ export function SidePanel({ bump, onOpen, onClose }) {
         <MonthView bump={bump} compact onErr={setErr} />
         <h4 className="rp-h rp-todo-h">{TodoIcon}할 일</h4>
         <TodoList bump={bump} compact onErr={setErr} />
+        <h4 className="rp-h rp-todo-h">{WonIcon}가계부</h4>
+        <LedgerMini bump={bump} onErr={setErr} onOpen={onOpen} />
         {err && <div className="err left">{err}</div>}
       </div>
     </aside>
