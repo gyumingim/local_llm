@@ -152,12 +152,15 @@ export function AlarmRinger({ bump }) {
 
   useEffect(() => {
     if (capNative()) return undefined; // 앱 안에서는 폰 알람(NativeAlarms)이 울림 — 두 번 울리지 않게
-    let dead = false;
+    let dead = false, soon = null;
     async function tick() {
       const now = Date.now();
       let items = [];
       try { items = (await api("GET", "/api/alarms/upcoming?hours=1&past_min=10")).items || []; } catch { /* 백엔드가 잠깐 꺼져 있으면 다음에 */ }
       if (dead) return;
+      // 15초 사이에 울릴 것이 있으면 그 시각에 한 번 더 확인 ("3초 뒤" 알람이 15초 늦지 않게)
+      const next = items.map((x) => x.epoch * 1000).filter((t) => t > now + 1000).sort((a, b) => a - b)[0];
+      clearTimeout(soon); if (next && next - now < 16000) soon = setTimeout(tick, next - now + 300);
       const fired = store.get(FIRED, {});
       for (const k of Object.keys(fired)) if (now - fired[k] > 2 * 86400000) delete fired[k];
       const due = items.filter((x) => x.epoch * 1000 <= now + 1000).map((x) => ({ ...x, key: `${x.kind}:${x.id}@${x.fire_at}` })).filter((x) => !fired[x.key]);
@@ -177,7 +180,7 @@ export function AlarmRinger({ bump }) {
     }
     tick();
     const id = setInterval(tick, 15000);
-    return () => { dead = true; clearInterval(id); };
+    return () => { dead = true; clearInterval(id); clearTimeout(soon); };
   }, [bump]);
 
   // 울리는 동안 1.2초마다 삐 소리 + 진동 (최대 2분)

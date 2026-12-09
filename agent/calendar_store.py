@@ -90,7 +90,7 @@ def _edit():
 def parse_dt(s):
     """'YYYY-MM-DD', 'YYYY-MM-DDTHH:MM[:SS]', 'YYYY-MM-DD HH:MM' → datetime (시간대 표시는 버림)"""
     if isinstance(s, datetime):
-        return s.replace(tzinfo=None, second=0, microsecond=0)
+        return s.replace(tzinfo=None, microsecond=0)  # 초는 남김 ("3초 뒤" 알람)
     s = str(s or "").strip().replace(" ", "T")
     if not s:
         raise ValueError("시각이 비었음")
@@ -100,11 +100,11 @@ def parse_dt(s):
         s = s[:19]
     if len(s) == 10:
         return datetime.fromisoformat(s + "T00:00")
-    return datetime.fromisoformat(s).replace(tzinfo=None, second=0, microsecond=0)
+    return datetime.fromisoformat(s).replace(tzinfo=None, microsecond=0)
 
 
 def fmt_dt(dt):
-    return dt.strftime("%Y-%m-%dT%H:%M")
+    return dt.strftime("%Y-%m-%dT%H:%M:%S" if dt.second else "%Y-%m-%dT%H:%M")
 
 
 def _days(v):

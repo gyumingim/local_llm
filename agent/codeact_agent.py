@@ -787,7 +787,7 @@ def _route(task, hist):
 import calendar_store as _cal  # noqa: E402  (같은 폴더)
 from datetime import datetime as _dtm, timedelta as _td  # noqa: E402
 
-_CAL_NOTE = "알람·알림은 웹 화면이 열려 있을 때 울려요."
+_CAL_NOTE = ""  # 앱(폰 알람)·웹 푸시가 생겨 "웹 화면이 열려 있을 때만" 안내는 뺌
 _AMPM = re.compile(r"오전|오후|아침|저녁|밤|새벽|낮|점심|정오|자정|(?i:\bam\b|\bpm\b)")
 _WAKE = re.compile(r"깨워|기상|일어나")
 
@@ -926,7 +926,7 @@ def _cal_tool(name, args, task):
         when = _cal.k_date(dt) + ("" if all_day else f" {dt:%H:%M}")
         ans = f"{when} **{ev['title']}** — 일정에 넣었어요."
         if rm:
-            ans += f" {rm}분 전에 알려 드릴게요 ({_CAL_NOTE})"
+            ans += f" {rm}분 전에 알려 드릴게요."
         return ans + (f"\n\n{note}" if note else "")
     if name == "list_events":
         a, b, label = _cal_range(args, now)
@@ -961,13 +961,20 @@ def _cal_tool(name, args, task):
             mins = int(args.get("in_minutes") or 0)
         except (TypeError, ValueError):
             mins = 0
-        rel = re.search(r"(분|시간)\s*(뒤|후|있다)", task)
-        if 0 < mins <= 7 * 24 * 60 and (rel or not args.get("time")):
+        # "3초 뒤", "1시간 30분 후" — 상대 시간은 모델 값 대신 사용자 글에서 코드가 직접 셈 (초를 분으로 넣던 문제)
+        secs = 0
+        if re.search(r"(초|분|시간)\s*(뒤|후|있다|지나)", task):
+            for n, u in re.findall(r"(\d+)\s*(초|분|시간)", task):
+                secs += int(n) * {"초": 1, "분": 60, "시간": 3600}[u]
+        if 0 < secs <= 7 * 24 * 3600:
+            dt = _dtm.now().replace(microsecond=0) + _td(seconds=secs)
+        elif 0 < mins <= 7 * 24 * 60 and not args.get("time"):
             dt = now + _td(minutes=mins)
         else:
             dt, note = _cal_when(args.get("time"), task, "alarm", now)
         label = re.sub(r"\s+", " ", str(args.get("label") or "")).strip()[:60]
-        if label in ("알람", "label", "이름"):
+        label = re.sub(r"\s*(알람|알림)$", "", label).strip()  # "기상 알람 알람을" 처럼 겹치지 않게
+        if label in ("알람", "알림", "label", "이름") or re.fullmatch(r"\d+\s*(초|분|시간)\s*(뒤|후)?", label):
             label = ""
         if rep != "none":  # 반복이면 처음 울릴 날짜를 다가오는 첫 날로 (오늘 그 시각부터 셈)
             a0 = {"time": _cal.fmt_dt(_dtm.combine(now.date(), dt.time())), "repeat": rep, "days": days, "enabled": True}
@@ -975,10 +982,10 @@ def _cal_tool(name, args, task):
         a = _cal.add_alarm(time=dt, label=label, repeat=rep, days=days)
         emit({"t": "calendar"})
         if rep == "none":
-            when = ("오늘" if dt.date() == now.date() else "내일" if dt.date() == now.date() + _td(days=1) else _cal.k_date(dt)) + f" {dt:%H:%M}"
+            when = ("오늘" if dt.date() == now.date() else "내일" if dt.date() == now.date() + _td(days=1) else _cal.k_date(dt)) + (f" {dt:%H:%M:%S}" if dt.second else f" {dt:%H:%M}")
         else:
             when = f"{_cal.k_repeat(a)} {dt:%H:%M}"
-        ans = f"⏰ {when}{' ' + label if label else ''} 알람을 맞췄어요. {_CAL_NOTE}"
+        ans = f"⏰ {when}{' ' + label if label else ''} 알람을 맞췄어요."
         return ans + (f"\n\n{note}" if note else "")
     if name == "list_alarms":
         al = _cal.list_alarms()
