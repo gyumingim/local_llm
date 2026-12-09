@@ -287,7 +287,7 @@ def _see_image(path, question="이 이미지에 무엇이 있는지 자세히 �
         opts = {"num_ctx": int(os.environ.get("AGENT_NUM_CTX", "8192"))}
         if num_predict:
             opts["num_predict"] = num_predict
-        body = {"model": VISION_MODEL, "stream": False, "keep_alive": "10m", "options": opts,
+        body = {"model": VISION_MODEL, "stream": False, "keep_alive": (-1 if VISION_MODEL == MODEL else "10m"), "options": opts,
                 "think": False,  # qwen3.5 등은 기본으로 긴 생각을 먼저 써서 느림 (YES/NO 확인 8초 → 3초)
                 "messages": [{"role": "user", "content": question, "images": [img]}]}
         for _ in range(2):
@@ -501,8 +501,8 @@ def call_ollama(messages, think=None):
     # JSON_MODE면 stream=True로 토큰을 실시간 받아 화면에 흘려보낸다 (표시 전용 — 돌려주는 값은 content 전체로 예전과 같음).
     # 이벤트: think(생각 토큰) · tok(답 토큰) — 약 50ms 씩 묶어 보냄 (토큰마다 한 줄이면 줄 수가 너무 많음), 첫 조각은 바로.
     # 도중에 끊기면 gen_reset 을 보내 화면이 이번 단계의 반쯤 쓴 글을 지우게 하고 예외를 그대로 올림 (run 의 3회 재시도)
-    # keep_alive: 모델을 30분 메모리에 상주 → 매 요청마다 17GB 재로드(60초) 방지
-    _b = {"model": MODEL, "messages": messages, "stream": JSON_MODE, "keep_alive": "30m",
+    # keep_alive -1: 모델을 계속 메모리에 상주 (30분이면 쉬었다 온 첫 질문이 모델 재로드로 첫 글자 10초+ 걸렸음)
+    _b = {"model": MODEL, "messages": messages, "stream": JSON_MODE, "keep_alive": -1,
           "options": {"temperature": 0.2, "num_ctx": int(os.environ.get("AGENT_NUM_CTX", "8192"))}}
     if think is not None:
         _b["think"] = think  # 잡담·날씨처럼 생각이 필요 없는 답은 think=False 로 (ㅎㅇ 에 긴 생각을 쓰던 문제)
@@ -756,7 +756,7 @@ _ROUTE_SYS = (
 
 def _quick_call(messages, num_predict=80):
     """생각 모드 끄고 짧게 부르는 모델 호출 (판단용, 화면에 안 흘림)"""
-    body = {"model": MODEL, "messages": messages, "stream": False, "think": False, "format": "json", "keep_alive": "30m",
+    body = {"model": MODEL, "messages": messages, "stream": False, "think": False, "format": "json", "keep_alive": -1,
             "options": {"temperature": 0, "num_predict": num_predict, "num_ctx": int(os.environ.get("AGENT_NUM_CTX", "8192"))}}
     for _ in range(2):
         try:
@@ -1073,7 +1073,7 @@ def _tool_call(messages):
     """생각 모드 끄고 도구 목록과 함께 한 번 부름 (스트리밍). 바로 답하면 글자가 그대로 답 말풍선에 흐름.
     돌려줌: (content, tool_calls)"""
     import time
-    body = {"model": MODEL, "messages": messages, "tools": _TOOLS, "stream": True, "think": False, "keep_alive": "30m",
+    body = {"model": MODEL, "messages": messages, "tools": _TOOLS, "stream": True, "think": False, "keep_alive": -1,
             "options": {"temperature": 0.2, "num_ctx": int(os.environ.get("AGENT_NUM_CTX", "8192"))}}
     req = urllib.request.Request(OLLAMA, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     full, calls, pend, last = "", [], "", 0.0
