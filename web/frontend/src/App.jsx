@@ -493,7 +493,7 @@ export default function App({ account }) {
       <aside className="sidebar">
         <div className="side-top">
           <button className="icon-btn" onClick={() => setSide(false)} title="사이드바 닫기">{Icon.side}</button>
-          <span className="brand">Local LLM</span>
+          <span className="brand"><span className="mark" aria-hidden="true"><svg viewBox="0 0 64 64"><rect className="m-bg" width="64" height="64" rx="14" /><path className="m-fg" d="M14 18a6 6 0 0 1 6-6h24a6 6 0 0 1 6 6v18a6 6 0 0 1-6 6H28l-9 8v-8h1a6 6 0 0 1-6-6z" /><path className="m-sp" d="M32 17.5l2.6 6.4 6.4 2.6-6.4 2.6L32 35.5l-2.6-6.4-6.4-2.6 6.4-2.6z" /></svg></span>비서</span>
         </div>
         <button className="new-chat" onClick={newChat} disabled={busy}><span className="plus">{Icon.plus}</span>새 대화</button>
         <div className="proj-row">

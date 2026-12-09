@@ -52,7 +52,7 @@ function LoginScreen() {
   return (
     <div className="login-screen">
       <div className="login-card">
-        <div className="brand">Local LLM</div>
+        <div className="brand"><span className="mark" aria-hidden="true"><svg viewBox="0 0 64 64"><rect className="m-bg" width="64" height="64" rx="14" /><path className="m-fg" d="M14 18a6 6 0 0 1 6-6h24a6 6 0 0 1 6 6v18a6 6 0 0 1-6 6H28l-9 8v-8h1a6 6 0 0 1-6-6z" /><path className="m-sp" d="M32 17.5l2.6 6.4 6.4 2.6-6.4 2.6L32 35.5l-2.6-6.4-6.4-2.6 6.4-2.6z" /></svg></span>비서</div>
         <p className="hint">이 비서는 허용된 구글 계정으로만 쓸 수 있습니다.</p>
         <button className="btn login-btn" onClick={go}>Google로 로그인</button>
         {capNative() && <p className="hint">시스템 브라우저에서 로그인한 뒤 앱으로 돌아옵니다.</p>}
