@@ -25,3 +25,6 @@ agent/feedback.jsonl
 
 # 일정·알람 저장 파일 (개인 자료)
 data/
+
+# 배포용 APK (빌드 결과물, git 에 안 넣음)
+web/frontend/public/app/

@@ -108,6 +108,7 @@ a { color: inherit; }
 }
 .side-foot svg { color: var(--dim); }
 .side-foot:hover { background: var(--hover); }
+a.side-foot { text-decoration: none; }
 .conv-list + .side-foot { margin-top: 6px; }
 
 /* ── 공통 버튼 ─────────────────────────────────── */
