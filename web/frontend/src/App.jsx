@@ -121,7 +121,7 @@ export default function App({ account }) {
   const [err, setErr] = useState("");
   const [box, setBox] = useState(null); // 사진 크게 보기 {list, i}
   const [art, setArt] = useState(null); // 오른쪽 결과물 창
-  const [side, setSide] = useState(() => store.get("side", window.innerWidth > 900));
+  const [side, setSide] = useState(() => window.innerWidth > 900 && store.get("side", true)); // 폰: 늘 닫힌 채로 시작 (서랍이 화면을 덮지 않게)
   const [modal, setModal] = useState(null); // "settings" | {project}
   const [instructions, setInstructionsState] = useState(() => store.get("instructions", ""));
   const [style, setStyle] = useState(() => store.get("style", ""));
@@ -136,10 +136,11 @@ export default function App({ account }) {
   const [sheet, setSheet] = useState(false);
   const calButton = () => {
     const w = window.innerWidth;
-    if (w < 768) setSheet(true);
+    if (w < 768 || window.innerHeight < 500) setSheet(true); // 폰 (가로로 눕혀도) → 전체 화면 시트
     else if (w < 1100) setRp(!rp);
     else setCal("cal");
   };
+  const [farUp, setFarUp] = useState(false); // 대화를 위로 많이 올려 읽는 중 → "맨 아래로" 버튼
   const [calBump, setCalBump] = useState(0); // 에이전트가 일정·알람을 바꾸면 +1 → 창·알람 목록 다시 읽음
   const abortRef = useRef(null);
   const runIdRef = useRef(null);
@@ -170,6 +171,36 @@ export default function App({ account }) {
   useEffect(() => { store.set("style", style); }, [style]);
   useEffect(() => { store.set("projects", projects); }, [projects]);
   useEffect(() => { store.set("activeProject", activeProject); }, [activeProject]);
+  // 뒤로 가기 (Esc · 안드로이드 뒤로 버튼): 맨 위에 열린 것부터 하나씩 닫음. 닫을 것이 없으면 false
+  const closeTopRef = useRef(() => false);
+  closeTopRef.current = () => {
+    if (box || modal) return false; // 사진 보기·설정 창은 자기 Esc 처리가 있음 (앱 뒤로 버튼은 아래에서 직접 닫음)
+    if (cal) { setCal(false); return true; }
+    if (art) { setArt(null); return true; }
+    if (sheet) { setSheet(false); return true; }
+    if (side && window.innerWidth <= 900) { setSide(false); return true; }
+    return false;
+  };
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented) closeTopRef.current(); };
+    window.addEventListener("keydown", onKey);
+    // 안드로이드 앱: 뒤로 버튼 → 열린 창·시트·사이드바를 먼저 닫고, 없으면 기본 동작(뒤로/앱 내리기)
+    let sub = null;
+    const A = window.Capacitor?.isNativePlatform?.() && window.Capacitor?.Plugins?.App;
+    if (A?.addListener) {
+      try {
+        sub = A.addListener("backButton", ({ canGoBack }) => {
+          if (boxRef.current) { setBox(null); return; }
+          if (modalRef.current) { setModal(null); return; }
+          if (closeTopRef.current()) return;
+          if (canGoBack) window.history.back(); else (A.minimizeApp || A.exitApp)?.call(A);
+        });
+      } catch { /* 옛 앱 */ }
+    }
+    return () => { window.removeEventListener("keydown", onKey); Promise.resolve(sub).then((h) => h?.remove?.()).catch(() => {}); };
+  }, []);
+  const boxRef = useRef(null); boxRef.current = box;
+  const modalRef = useRef(null); modalRef.current = modal;
   const last = msgs[msgs.length - 1];
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length, last?.text]);
   // 글이 흘러나오는 동안: 사용자가 맨 아래를 보고 있었으면 따라 내려감 (위로 올려 읽는 중이면 그대로 둠)
@@ -205,7 +236,7 @@ export default function App({ account }) {
     if (busy) return;
     setCur(null); setMsgs([]); setErr(""); setArt(null); store.set("cur", null);
     if (window.innerWidth <= 900) setSide(false);
-    setTimeout(() => taRef.current?.focus(), 0);
+    if (!window.matchMedia?.("(pointer: coarse)").matches) setTimeout(() => taRef.current?.focus(), 0); // 폰: 키보드가 갑자기 뜨지 않게
   }
   function openChat(c) {
     if (busy) return;
@@ -482,7 +513,7 @@ export default function App({ account }) {
           </select>
           {(instructions || project?.instructions) && <span className="ins-badge" title={[instructions, project?.instructions].filter(Boolean).join("\n")} onClick={() => setModal(project ? { project } : "settings")}>지침 적용 중</span>}
           <div className="spacer" />
-          <select className="model" value={model} onChange={(e) => setModel(e.target.value)} disabled={busy}>
+          <select className={"model" + (models.length <= 1 ? " single" : "")} value={model} onChange={(e) => setModel(e.target.value)} disabled={busy}>
             {models.map((m) => <option key={m}>{m}</option>)}
           </select>
           {busy
@@ -528,7 +559,7 @@ export default function App({ account }) {
           {shownConvs.length === 0 && <div className="side-empty">{q ? "검색 결과가 없습니다" : "아직 대화가 없습니다"}</div>}
         </nav>
         <button className="side-foot cal-open" onClick={() => { setCal("cal"); if (window.innerWidth <= 900) setSide(false); }} title="캘린더 · 알람 · 할 일">{CalIcon}<span>캘린더 · 알람 · 할 일</span></button>
-        <button className="side-foot" onClick={() => setModal("settings")} title="공통 지침·기억 설정">{Icon.gear}<span>설정 · 지침 · 기억</span></button>
+        <button className="side-foot" onClick={() => { setModal("settings"); if (window.innerWidth <= 900) setSide(false); }} title="공통 지침·기억 설정">{Icon.gear}<span>설정 · 지침 · 기억</span></button>
         {/* 안드로이드 앱 받기 — 앱 안에서는 숨김. APK는 public/app/ 에 배포만 하고 git 에는 안 넣음 */}
         {!window.Capacitor?.isNativePlatform?.() && (
           <a className="side-foot" href="/api/app/download" title="안드로이드 앱 (APK) 받기 — 폰에서 눌러 설치">
@@ -551,7 +582,7 @@ export default function App({ account }) {
           {!side && <button className="icon-btn" onClick={newChat} title="새 대화" disabled={busy}>{Icon.plus}</button>}
           <div className="title">
             {project && <span className="proj-chip">{Icon.folder}{project.name}</span>}
-            {empty ? "" : curConv?.title || msgs.find((m) => m.role === "user")?.text.slice(0, 40)}
+            <span className="title-text">{empty ? "" : curConv?.title || msgs.find((m) => m.role === "user")?.text.slice(0, 40)}</span>
           </div>
           <button className={"icon-btn cal-btn" + (rp ? " on" : "")} onClick={calButton} title="캘린더 · 할 일" aria-label="캘린더 · 할 일">{CalIcon}</button>
           {!empty && <button className="icon-btn" onClick={exportChat} title="마크다운으로 내보내기" disabled={busy}>{Icon.export}</button>}
@@ -571,7 +602,10 @@ export default function App({ account }) {
           </div>
         ) : (
           <>
-            <main className="thread" onScroll={(e) => { const el = e.currentTarget; stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120; }}>
+            <main className="thread" onScroll={(e) => {
+              const el = e.currentTarget; stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+              const far = el.scrollHeight - el.scrollTop - el.clientHeight > 240; if (far !== farUp) setFarUp(far);
+            }}>
               {msgs.map((m, i) => {
                 const running = busy && i === lastIdx;
                 if (m.role === "user")
@@ -674,13 +708,21 @@ export default function App({ account }) {
               {err && <div className="err">{err}</div>}
               <div ref={bottomRef} className="bottom-pad" />
             </main>
-            <div className="dock">{composer}</div>
+            <div className="dock">
+              {farUp && (
+                <button className="to-bottom" aria-label="맨 아래로" title="맨 아래로"
+                  onClick={() => { const el = bottomRef.current?.parentElement; if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); }}>
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 4v12M5 11l5 5 5-5" /></svg>
+                </button>
+              )}
+              {composer}
+            </div>
           </>
         )}
       </div>
 
       <SidePanel bump={calBump} onOpen={(t) => { setSheet(false); setCal(t); }}
-        onClose={() => { if (window.innerWidth < 768) setSheet(false); else setRp(false); }} />
+        onClose={() => { if (sheet) setSheet(false); else setRp(false); }} />
 
       {/* key: 다른 결과물을 열면 창을 새로 그림 (이전 결과물 코드가 한 번 섞여 실행되던 문제 방지) */}
       {art && <ArtifactPanel key={`${art.kind}:${art.path || ""}:${art.title}:${(art.code || "").length}`} art={art} versions={artVersions} onClose={() => setArt(null)} />}
