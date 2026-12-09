@@ -550,19 +550,20 @@ a { color: inherit; }
 .lg-row:hover .icon-btn { opacity: 1; }
 /* 오른쪽 패널의 가계부 요약 */
 .lg-mini-totals { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
-.lg-mini-totals > div { border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; display: flex; flex-direction: column; min-width: 0; }
+.lg-mini-totals > div { border: 1px solid var(--border); border-radius: 10px; padding: 4px 10px; display: flex; flex-direction: column; min-width: 0; }
 .lg-mini-totals:hover > div { background: var(--hover-main); }
 .lg-mini-totals:focus-visible > div { outline: 2px solid var(--accent); }
 .lg-mini-totals small { font-size: 11.5px; color: var(--dim); }
-.lg-mini-totals b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg-mini-totals b { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lg-mini-totals b.neg { color: var(--err); }
 .lg-mini-form { margin-top: 8px; display: flex; gap: 6px; }
 .lg-mini-form .ins { flex: 1; min-width: 0; }
-.lg-mini .lg-bars { margin: 10px 0 2px; gap: 5px; }
+.lg-mini .lg-bars { margin: 8px 0 2px; gap: 4px; }
 .lg-mini .lg-bar { grid-template-columns: 74px 1fr auto; gap: 8px; font-size: 12.5px; }
 .lg-mini .lg-amt { min-width: 0; }
 .lg-mini .lg-list { margin-top: 4px; }
-.lg-mini .lg-row { padding: 3px 0; font-size: 13.5px; }
+.lg-mini .lg-row { padding: 2px 0; font-size: 13px; }
+.lg-mini .lg-text small { display: none; }
 .lg-mini .hint { font-size: 12.5px; }
 @media (max-width: 600px) {
   .cal-tabs { gap: 0; overflow-x: auto; }
@@ -635,14 +636,15 @@ a { color: inherit; }
 .rp-title { flex: 1; font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; }
 .rp-close { display: none; }
 .rp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 18px; }
-.rp-h { display: flex; align-items: center; gap: 6px; margin: 14px 0 6px; font-size: 13.5px; font-weight: 600; color: var(--text); }
+.rp-h { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; font-size: 13.5px; font-weight: 600; color: var(--text); }
 .rp-h svg { color: var(--dim); }
-.rp-todo-h { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
+.rp-todo-h { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .cal-compact .cal-nav { margin: 0 0 4px; gap: 2px; }
 .cal-compact .cal-nav span { font-size: 14.5px; min-width: 96px; }
 .cal-compact .cal-grid { gap: 0; }
 .cal-compact .cal-wd { font-size: 11px; }
-.cal-compact .cal-cell { aspect-ratio: 1 / 1; padding: 3px 0 0; gap: 1px; border-radius: 8px; }
+/* 칸 높이는 정사각형이 아니라 화면 높이에 맞춤 — 패널이 넓어져도(확대·폰 시트) 달력이 길어지지 않게 */
+.cal-compact .cal-cell { aspect-ratio: auto; height: clamp(28px, 4.1vh, 40px); padding: 2px 0 0; gap: 1px; border-radius: 8px; }
 .cal-compact .cal-num { font-size: 12.5px; width: 24px; height: 24px; line-height: 24px; }
 .cal-compact .cal-dots i { width: 4px; height: 4px; }
 .cal-compact .mem { padding: 6px 4px 6px 10px; font-size: 13px; }
@@ -662,7 +664,7 @@ a { color: inherit; }
   .shell .rpanel { display: none; }
   .shell.rp-sheet .rpanel { display: flex; position: fixed; inset: 0; z-index: 22; width: auto; border-left: 0; }
   .rp-body { padding: 0 16px 24px; }
-  .cal-compact .cal-cell { aspect-ratio: 1 / 0.85; }
+  .cal-compact .cal-cell { height: clamp(32px, 5vh, 44px); }
   .cal-compact .cal-num { font-size: 14px; width: 28px; height: 28px; line-height: 28px; }
 }
 

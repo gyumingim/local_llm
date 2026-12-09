@@ -533,7 +533,7 @@ function LedgerTab({ bump, onErr }) {
   );
 }
 
-// ── 가계부 요약 (오른쪽 상시 패널): 이번 달 지출·남은 돈, 많이 쓴 분류 3개, 최근 기록 4개
+// ── 가계부 요약 (오른쪽 상시 패널): 이번 달 지출·남은 돈, 많이 쓴 분류 3개, 최근 기록 3개
 function LedgerMini({ bump, onErr, onOpen }) {
   const [sum, setSum] = useState(null);
   const [entries, setEntries] = useState([]);
@@ -543,7 +543,7 @@ function LedgerMini({ bump, onErr, onOpen }) {
   useEffect(() => { load(); }, [mk, bump]);
   const cats = (sum?.by_category || []).slice(0, 3);
   const max = Math.max(1, ...cats.map((c) => c.amount));
-  const recent = [...entries].sort((a, b) => (b.date + (b.created || "")).localeCompare(a.date + (a.created || ""))).slice(0, 4);
+  const recent = [...entries].sort((a, b) => (b.date + (b.created || "")).localeCompare(a.date + (a.created || ""))).slice(0, 3);
   return (
     <div className="ledger lg-mini">
       <button className="lg-mini-totals" onClick={() => onOpen("ledger")} title="가계부 크게 보기">
