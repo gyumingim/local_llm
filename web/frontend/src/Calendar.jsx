@@ -120,7 +120,9 @@ export function NativeAlarms({ bump, onOpen }) {
       try {
         const p = await ln.checkPermissions();
         // 안드로이드 13+: 알림 권한을 물어봄 (거부해도 앱을 열 때마다 다시 — 영구 거부면 창이 안 뜨고 위 띠에서 설정을 엶)
-        if (!permOK(p) && String(p?.display || "").startsWith("prompt")) await ln.requestPermissions();
+        // display 가 "denied" 여도 물어봄: Capacitor 는 한 번 물은 뒤 권한이 초기화되면(쓰지 않는 앱 권한 자동 회수 등) 창이 뜰 수 있는데도 denied 라고 함.
+        // 정말 영구 거부면 안드로이드가 창 없이 바로 거부로 돌려주므로 해가 없음 (에뮬레이터에서 확인)
+        if (!permOK(p)) await ln.requestPermissions();
         window.dispatchEvent(new Event("alarm-perm-changed"));
       } catch { /* 무시 */ }
       try {
@@ -130,7 +132,8 @@ export function NativeAlarms({ bump, onOpen }) {
         }
       } catch { /* 옛 안드로이드는 필요 없음 */ }
       listen(ln, "localNotificationActionPerformed", (a) => { if (a?.notification?.extra?.kind !== "test") openRef.current?.(); });
-      listen(CAPP(), "resume", () => sync());
+      // 배터리·권한 창은 앱 위에 반투명하게 떠서 visibilitychange 가 안 옴 → resume 때 설정 창·위 띠도 다시 확인
+      listen(CAPP(), "resume", () => { sync(); window.dispatchEvent(new Event("alarm-perm-changed")); });
       listen(CAPP(), "appStateChange", (s) => { if (s?.isActive) sync(); });
       if (dead) return;
       window.__nativeAlarmSync = sync;  // 채널을 만든 뒤부터 bump·설정 변경으로 다시 예약
@@ -221,8 +224,9 @@ export function PhoneAlertSettings() {
     const on = () => tick((n) => n + 1);
     const vis = () => { if (document.visibilityState === "visible") refresh(); };
     window.addEventListener("native-alarm-status", on);
+    window.addEventListener("alarm-perm-changed", refresh);  // 앱 resume (배터리 허용 창을 닫은 뒤 등)
     document.addEventListener("visibilitychange", vis);
-    return () => { window.removeEventListener("native-alarm-status", on); document.removeEventListener("visibilitychange", vis); };
+    return () => { window.removeEventListener("native-alarm-status", on); window.removeEventListener("alarm-perm-changed", refresh); document.removeEventListener("visibilitychange", vis); };
   }, []);
   const pick = (m) => { store.set(MODE_KEY, m); setMode(m); setMsg(""); window.__nativeAlarmSync?.(); };
   const test = async () => { setMsg("…"); try { setMsg(await testAlert()); } catch (e) { setMsg(String(e?.message || e)); } refresh(); };

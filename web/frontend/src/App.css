@@ -657,6 +657,8 @@ a.side-foot { text-decoration: none; }
 .seg button:hover { color: var(--text); }
 .seg button.on { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--border); }
 .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 폰 알림 방식 3칸: 좁은 폰·큰 글씨에서 잘리지 않게 줄바꿈 허용 */
+.seg[aria-label="폰 알림 방식"] button { white-space: normal; min-width: 0; line-height: 1.25; text-align: center; }
 @media (prefers-color-scheme: dark) { .seg { background: #181818; } .seg button.on { background: #2f2f2f; box-shadow: 0 0 0 1px var(--border-strong); } }
 .cal-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 .cal-body .err.left { margin-top: 10px; }
