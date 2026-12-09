@@ -78,6 +78,7 @@ a { color: inherit; }
 .brand { display: inline-flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
 .mark { width: 26px; height: 26px; flex: none; display: inline-flex; }
 .mark svg { width: 100%; height: 100%; display: block; }
+.mark .mascot { width: 100%; height: 100%; display: block; transform: scale(1.25); }
 .mark .m-bg { fill: var(--accent); }
 .mark .m-fg { fill: var(--accent-fg); }
 .mark .m-sp { fill: var(--accent); }
@@ -129,6 +130,7 @@ a { color: inherit; }
   display: flex; align-items: center; gap: 12px; color: var(--text);
 }
 .welcome .spark { color: var(--text); display: inline-flex; }
+.welcome-mascot { display: block; width: 120px; height: 120px; margin-bottom: -14px; user-select: none; }
 .welcome .spark svg { width: 26px; height: 26px; }
 .welcome .composer-wrap { width: min(720px, 100%); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 720px; }
@@ -141,6 +143,14 @@ a { color: inherit; }
 .thread { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px 0; }
 .turn { max-width: 720px; margin: 0 auto 28px; }
 .turn.user { display: flex; flex-direction: column; align-items: flex-end; }
+/* 답변 옆 마스코트: 왼쪽 30px 칸, 나머지는 오른쪽 칸 */
+.turn.assistant.has-av { display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 12px; }
+.turn.assistant.has-av > * { grid-column: 2; }
+.turn.assistant.has-av > .ans-av { grid-column: 1; grid-row: 1 / span 30; align-self: start; width: 30px; height: 30px; margin-top: -3px; transform: scale(1.3); transform-origin: 50% 40%; user-select: none; }
+@media (max-width: 600px) {
+  .turn.assistant.has-av { grid-template-columns: 24px minmax(0, 1fr); column-gap: 8px; }
+  .turn.assistant.has-av > .ans-av { width: 24px; height: 24px; }
+}
 .bubble {
   max-width: 78%; background: var(--user-bubble); color: var(--text); padding: 10px 16px; border-radius: 22px;
   white-space: pre-wrap; word-break: break-word; font-size: 16px; line-height: 1.6;
@@ -561,6 +571,7 @@ a { color: inherit; }
 .ring-btns .btn { flex: 1; padding: 12px; font-size: 15px; }
 @keyframes ring-shake { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-14deg); } 40% { transform: rotate(12deg); } 60% { transform: rotate(-8deg); } 80% { transform: rotate(5deg); } }
 @media (prefers-reduced-motion: reduce) { .ring-ico svg { animation: none; } }
+.ring-mascot .mascot { width: 96px; height: 96px; display: block; }
 @media (max-width: 600px) {
   .modal-back:has(.cal-panel) { padding: 0; }
   .cal-panel { width: 100%; height: 100%; max-height: none; border-radius: 0; border: 0; box-shadow: none; padding: calc(14px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom)); }

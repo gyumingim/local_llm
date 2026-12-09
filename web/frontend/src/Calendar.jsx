@@ -1,6 +1,7 @@
 // 캘린더·알람·할 일·가계부 창 + 오른쪽 상시 패널 + 알람 울리기 (웹 화면이 열려 있는 동안)
 // 자료는 백엔드 /api/events · /api/alarms · /api/todos (data/calendar.json), /api/ledger (data/ledger.json) — 에이전트와 같은 파일
 import { useEffect, useRef, useState } from "react";
+import { Mascot } from "./Mascot.jsx";
 import { Icon, store } from "./lib.jsx";
 
 const sv = (d, w = 18, sw = 1.6) => (
@@ -225,7 +226,7 @@ export function AlarmRinger({ bump }) {
   return (
     <div className="modal-back ring-back">
       <div className="modal ring">
-        <div className="ring-ico">{x.kind === "event" ? CalIcon : x.kind === "todo" ? TodoIcon : BellIcon}</div>
+        <div className={"ring-ico" + (x.kind === "alarm" ? " ring-mascot" : "")}>{x.kind === "event" ? CalIcon : x.kind === "todo" ? TodoIcon : <Mascot state="alarm" size={96} />}</div>
         <div className="ring-time">{x.kind === "event" && x.start ? x.start.slice(11, 16) : (x.fire_at || "").slice(11, 16)}</div>
         <div className="ring-label">{x.label}</div>
         {x.kind === "event" && <div className="hint">{x.remind_min}분 뒤 시작하는 일정</div>}

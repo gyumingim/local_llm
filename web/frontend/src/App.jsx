@@ -7,6 +7,7 @@ import { Markdown } from "./render.jsx";
 import ArtifactPanel from "./Artifact.jsx";
 import { Lightbox, ProjectModal, Settings } from "./Modals.jsx";
 import { AlarmNotice, AlarmRinger, CalIcon, CalendarPanel, NativeAlarms, SidePanel } from "./Calendar.jsx";
+import { AnswerMascot, Mascot } from "./Mascot.jsx";
 
 const STYLES = {
   "": { label: "기본 스타일", text: "" },
@@ -503,7 +504,7 @@ export default function App({ account }) {
       <aside className="sidebar">
         <div className="side-top">
           <button className="icon-btn" onClick={() => setSide(false)} title="사이드바 닫기">{Icon.side}</button>
-          <span className="brand"><span className="mark" aria-hidden="true"><svg viewBox="0 0 64 64"><rect className="m-bg" width="64" height="64" rx="14" /><path className="m-fg" d="M14 18a6 6 0 0 1 6-6h24a6 6 0 0 1 6 6v18a6 6 0 0 1-6 6H28l-9 8v-8h1a6 6 0 0 1-6-6z" /><path className="m-sp" d="M32 17.5l2.6 6.4 6.4 2.6-6.4 2.6L32 35.5l-2.6-6.4-6.4-2.6 6.4-2.6z" /></svg></span>비서</span>
+          <span className="brand"><span className="mark" aria-hidden="true"><Mascot still size={26} /></span>비서</span>
         </div>
         <button className="new-chat" onClick={newChat} disabled={busy}><span className="plus">{Icon.plus}</span>새 대화</button>
         <div className="proj-row">
@@ -551,7 +552,8 @@ export default function App({ account }) {
 
         {empty ? (
           <div className="welcome">
-            <h1><span className="spark">{Icon.spark}</span>{project ? project.name : greet}</h1>
+            <Mascot state="idle" size={120} className="welcome-mascot" />
+            <h1>{project ? project.name : greet}</h1>
             {composer}
             <div className="chips">
               {["오늘 서울 날씨 어때", "벽돌깨기 게임 HTML 로 만들어줘", "회의록 한글(hwpx) 문서로 만들어줘", "최신 파이썬 버전 웹에서 찾아줘", "내일 3시 치과 일정 넣어줘"].map((s) => (
@@ -613,7 +615,8 @@ export default function App({ account }) {
                 }));
                 const shownText = m.text || m.live;
                 return (
-                  <div key={i} className="turn assistant">
+                  <div key={i} className="turn assistant has-av">
+                    <AnswerMascot running={running} latest={i === lastIdx} error={i === lastIdx && !!err} />
                     <WorkLog m={m} running={running} />
                     {running && !m.live && <LiveThink m={m} />}
                     {shownText ? (
