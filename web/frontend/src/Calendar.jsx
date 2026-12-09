@@ -174,7 +174,12 @@ export function AlarmRinger({ bump }) {
       for (const x of due) {
         const body = x.kind === "event" ? `${x.start ? x.start.slice(11, 16) + " " : ""}${x.label} (${x.remind_min}분 전 알림)` : `${(x.fire_at || "").slice(11, 16)} ${x.label}`;
         try {
-          if ("Notification" in window && Notification.permission === "granted") new Notification(x.kind === "event" ? "일정 알림" : "⏰ 알람", { body, tag: x.key });
+          if ("Notification" in window && Notification.permission === "granted") {
+            // 서비스 워커(웹 푸시)가 있으면 같은 곳에서 같은 tag 로 띄움 → 푸시 알림과 하나로 합쳐짐 (페이지 알림 + 푸시 알림 두 번 뜨던 문제)
+            const title = x.kind === "event" ? "📅 일정" : "⏰ 알람", opt = { body, tag: x.key, renotify: false, data: { url: "/" } };
+            const reg = await navigator.serviceWorker?.getRegistration?.().catch(() => null);
+            if (reg) reg.showNotification(title, opt); else new Notification(title, opt);
+          }
         } catch { /* 안드로이드 크롬은 서비스 워커 없이 알림을 못 띄움 — 화면 안 창으로만 */ }
       }
     }
