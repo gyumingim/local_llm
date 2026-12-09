@@ -339,7 +339,10 @@ function PushToggle({ onErr }) {
   return <button className="btn ghost sm" onClick={turnOn} disabled={st === "busy"} title="탭을 닫아도 이 브라우저로 알람·일정 알림을 받습니다 (노트북이 켜져 있을 때)">이 브라우저로 알림 받기</button>;
 }
 
-// ── 달력 (창·오른쪽 패널 공통). compact: 오른쪽 패널용 — 일정 추가 칸 없이 달력과 고른 날 일정만
+// ── 달력 (창·오른쪽 패널 공통). compact: 오른쪽 패널용 — 달력과 고른 날 일정만
+const kLong = (s) => { const d = new Date(s.slice(0, 10) + "T00:00"); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일`; };
+const BellMini = sv(<path d="M6 13.5V9a4 4 0 0 1 8 0v4.5l1.5 1.5h-11zM8.5 17h3" />, 11, 1.8);
+
 function MonthView({ bump, compact, onErr }) {
   const today = ymd(new Date());
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
@@ -356,37 +359,46 @@ function MonthView({ bump, compact, onErr }) {
   const byDay = {};
   for (const e of events) { const k = e.start.slice(0, 10); (byDay[k] = byDay[k] || []).push(e); }
   const dayList = byDay[sel] || [];
+  const isThisMonth = month.getFullYear() === new Date().getFullYear() && month.getMonth() === new Date().getMonth();
+  const go = (n) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
   return (
-    <div className={compact ? "cal-compact" : ""}>
+    <div className={"cal" + (compact ? " cal-compact" : "")}>
       <div className="cal-nav">
-        <button className="icon-btn" aria-label="이전 달" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>{Icon.sl}</button>
-        <span>{month.getFullYear()}년 {month.getMonth() + 1}월</span>
-        <button className="icon-btn" aria-label="다음 달" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>{Icon.sr}</button>
-        <button className="btn ghost sm" onClick={() => { const d = new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); setSel(today); }}>오늘</button>
+        <span className="cal-month">{month.getFullYear()}년 {month.getMonth() + 1}월</span>
+        <button className={"cal-today" + (isThisMonth && sel === today ? " here" : "")} onClick={() => { const d = new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); setSel(today); }}>오늘</button>
+        <button className="icon-btn cal-arrow" aria-label="이전 달" onClick={() => go(-1)}>{Icon.sl}</button>
+        <button className="icon-btn cal-arrow" aria-label="다음 달" onClick={() => go(1)}>{Icon.sr}</button>
       </div>
-      <div className="cal-grid">
+      <div className="cal-grid" role="grid">
         {[...WD].map((w, i) => <div key={w} className={"cal-wd" + (i === 0 ? " sun" : i === 6 ? " sat" : "")}>{w}</div>)}
         {cells.map((d) => {
           const k = ymd(d), n = (byDay[k] || []).length;
           return (
-            <button key={k} onClick={() => setSel(k)}
+            <button key={k} onClick={() => setSel(k)} aria-pressed={k === sel} aria-label={`${kDate(k)}${n ? `, 일정 ${n}개` : ""}`}
               className={"cal-cell" + (d.getMonth() !== month.getMonth() ? " out" : "") + (k === today ? " today" : "") + (k === sel ? " sel" : "") + (d.getDay() === 0 ? " sun" : d.getDay() === 6 ? " sat" : "")}>
               <span className="cal-num">{d.getDate()}</span>
-              {n > 0 && <span className="cal-dots">{Array.from({ length: Math.min(n, 3) }, (_, j) => <i key={j} />)}</span>}
+              <span className="cal-dots" aria-hidden="true">{Array.from({ length: Math.min(n, 3) }, (_, j) => <i key={j} />)}</span>
             </button>
           );
         })}
       </div>
-      {compact ? <h4 className="rp-h">{sel === today ? "오늘 " : ""}{kDate(sel)}</h4> : <h3>{kDate(sel)}</h3>}
-      <div className="mem-list">
+      <div className="sec-h day-h">
+        <span>{sel === today ? "오늘" : kLong(sel)}{sel === today && <em>{kLong(sel)}</em>}</span>
+        {dayList.length > 0 && <small>{dayList.length}</small>}
+      </div>
+      <div className="ev-list">
         {dayList.map((e) => (
-          <div key={e.id} className="mem cal-item">
-            <b>{e.all_day ? "종일" : e.start.slice(11, 16)}</b>
-            <span>{e.title}{e.remind_min != null && <small> · {e.remind_min}분 전 알림</small>}{e.note && !compact && <small> · {e.note}</small>}</span>
-            <button className="icon-btn" title="지우기" aria-label="일정 지우기" onClick={() => run(api("DELETE", `/api/events/${e.id}`), loadEvents)}>{Icon.x}</button>
+          <div key={e.id} className="ev">
+            <span className="ev-time">{e.all_day ? "종일" : e.start.slice(11, 16)}</span>
+            <span className="ev-title">
+              <span>{e.title}</span>
+              {e.remind_min != null && <small className="ev-meta">{BellMini}{e.remind_min}분 전</small>}
+              {e.note && !compact && <small className="ev-meta">{e.note}</small>}
+            </span>
+            <button className="icon-btn row-del" title="지우기" aria-label="일정 지우기" onClick={() => run(api("DELETE", `/api/events/${e.id}`), loadEvents)}>{Icon.x}</button>
           </div>
         ))}
-        {!dayList.length && <div className="hint">이 날 일정이 없어요</div>}
+        {!dayList.length && <div className="empty-line">일정 없음</div>}
       </div>
     </div>
   );
@@ -401,43 +413,59 @@ function dueInfo(due) {
   const day = due.slice(0, 10), time = due.length > 10 ? due.slice(11, 16) : "";
   const label = (day === today ? "오늘" : day === ymd(tm) ? "내일" : kDate(day)) + (time ? " " + time : "");
   const late = time ? new Date(due) < now : day < today;
-  return { label, late };
+  return { label, late, today: day === today };
 }
+const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 function TodoList({ bump, compact, onErr }) {
   const [todos, setTodos] = useState([]);
   const [showDone, setShowDone] = useState(false);
-  const load = () => api("GET", "/api/todos").then((d) => setTodos(d.todos)).catch((e) => onErr(e.message));
+  const [going, setGoing] = useState({}); // 체크 애니메이션이 끝날 때까지 잠깐 그 자리에 둠
+  const load = () => api("GET", "/api/todos").then((d) => { setTodos(d.todos); setGoing({}); }).catch((e) => onErr(e.message));
   useEffect(() => { load(); }, [bump]);
-  const run = (p) => { onErr(""); p.then(load).catch((e) => onErr(e.message)); };
+  const run = (p) => { onErr(""); p.then(load).catch((e) => { setGoing({}); onErr(e.message); }); };
+  const toggle = (t) => {
+    if (t.done) return run(api("PATCH", `/api/todos/${t.id}`, { done: false }));
+    setGoing((g) => ({ ...g, [t.id]: true }));
+    setTimeout(() => run(api("PATCH", `/api/todos/${t.id}`, { done: true })), reduceMotion() ? 0 : 420);
+  };
 
   const open = todos.filter((t) => !t.done), done = todos.filter((t) => t.done);
   const item = (t) => {
+    const g = !!going[t.id], checked = t.done || g;
     const d = !t.done && dueInfo(t.due);
     return (
-      <div key={t.id} className={"todo" + (t.done ? " done" : "")}>
+      <div key={t.id} className={"todo" + (t.done ? " done" : "") + (g ? " going" : "")}>
         <label className="todo-check" title={t.done ? "다시 할 일로" : "완료"}>
-          <input type="checkbox" checked={t.done} onChange={() => run(api("PATCH", `/api/todos/${t.id}`, { done: !t.done }))} />
-          <i aria-hidden="true">{sv(<path d="M5.5 10.5l3 3 6-6.5" />, 12, 2.2)}</i>
+          <input type="checkbox" checked={checked} disabled={g} onChange={() => toggle(t)} aria-label={`${t.title} ${t.done ? "다시 할 일로" : "완료"}`} />
+          <i aria-hidden="true">{sv(<path d="M5.5 10.5l3 3 6-6.5" pathLength="1" />, 12, 2.2)}</i>
         </label>
-        <span className="todo-text">
-          <span className="todo-title">{t.title}</span>
-          {d && <small className={"todo-due" + (d.late ? " late" : "")}>{d.label}{d.late ? " · 지남" : ""}{t.due.length > 10 && t.remind ? " 🔔" : ""}</small>}
-        </span>
-        <button className="icon-btn todo-del" title="지우기" aria-label="할 일 지우기" onClick={() => run(api("DELETE", `/api/todos/${t.id}`))}>{Icon.x}</button>
+        <span className="todo-title">{t.title}</span>
+        {d && (
+          <small className={"due" + (d.late ? " late" : d.today ? " today" : "")}>
+            {t.due.length > 10 && t.remind && BellMini}{d.late ? "지남 · " : ""}{d.label}
+          </small>
+        )}
+        <button className="icon-btn row-del" title="지우기" aria-label="할 일 지우기" onClick={() => run(api("DELETE", `/api/todos/${t.id}`))}>{Icon.x}</button>
       </div>
     );
   };
   return (
     <div className={"todos" + (compact ? " compact" : "")}>
-      <div className="todo-list">
-        {open.map(item)}
-        {!open.length && <div className="hint">{done.length ? "다 끝냈어요 👏" : "할 일이 없어요. 채팅으로 말하면 추가돼요"}</div>}
-      </div>
+      {open.length > 0 && <div className="todo-list">{open.map(item)}</div>}
+      {!open.length && (
+        <div className="todo-empty">
+          <Mascot still size={compact ? 34 : 44} />
+          <div>
+            <b>{done.length ? "오늘 할 일 끝" : "할 일이 없어요"}</b>
+            <span>{done.length ? "다 끝냈어요. 수고했어요." : "채팅으로 말하면 여기 추가돼요."}</span>
+          </div>
+        </div>
+      )}
       {done.length > 0 && (
         <>
           <button className="todo-done-toggle" onClick={() => setShowDone(!showDone)} aria-expanded={showDone}>
-            <span className={"chev" + (showDone ? " open" : "")}>{Icon.sr}</span>완료 {done.length}개
+            <span className={"chev" + (showDone ? " open" : "")}>{Icon.sr}</span>완료 {done.length}
           </button>
           {showDone && <div className="todo-list">{done.map(item)}</div>}
         </>
@@ -446,36 +474,53 @@ function TodoList({ bump, compact, onErr }) {
   );
 }
 
-// ── 알람 목록 + 새 알람 (창 안)
+// ── 알람 목록 (창 안). 알람은 채팅으로만 맞춤 — 켜고 끄기·지우기만
 function AlarmTab({ bump, onErr }) {
-  const today = ymd(new Date());
   const [alarms, setAlarms] = useState([]);
   const loadAlarms = () => api("GET", "/api/alarms").then((d) => setAlarms(d.alarms)).catch((e) => onErr(e.message));
   useEffect(() => { loadAlarms(); }, [bump]);
   const run = (p, after) => { onErr(""); p.then(after).catch((e) => onErr(e.message)); };
   return (
-    <>
-      <div className="mem-list" style={{ marginTop: 12 }}>
-        {alarms.map((a) => (
-          <div key={a.id} className={"mem cal-item alarm" + (a.enabled ? "" : " off")}>
-            <b className="al-time">{a.time.slice(11, 16)}</b>
-            <span>{a.label || "알람"}<small> · {a.repeat === "none" ? kDate(a.time) : repText(a)}</small></span>
-            <label className="switch" title={a.enabled ? "끄기" : "켜기"}>
-              <input type="checkbox" checked={a.enabled} onChange={() => run(api("PATCH", `/api/alarms/${a.id}`, { enabled: !a.enabled }), loadAlarms)} />
-              <i />
-            </label>
-            <button className="icon-btn" title="지우기" onClick={() => run(api("DELETE", `/api/alarms/${a.id}`), loadAlarms)}>{Icon.x}</button>
-          </div>
-        ))}
-        {!alarms.length && <div className="hint">맞춰 둔 알람이 없습니다</div>}
-      </div>
-    </>
+    <div className="al-list">
+      {alarms.map((a) => (
+        <div key={a.id} className={"al" + (a.enabled ? "" : " off")}>
+          <span className="al-time">{a.time.slice(11, 16)}</span>
+          <span className="al-text"><span>{a.label || "알람"}</span><small>{a.repeat === "none" ? kDate(a.time) : repText(a)}</small></span>
+          <button className="icon-btn row-del" title="지우기" aria-label="알람 지우기" onClick={() => run(api("DELETE", `/api/alarms/${a.id}`), loadAlarms)}>{Icon.x}</button>
+          <label className="switch" title={a.enabled ? "끄기" : "켜기"}>
+            <input type="checkbox" checked={a.enabled} aria-label={`${a.label || "알람"} ${a.enabled ? "끄기" : "켜기"}`} onChange={() => run(api("PATCH", `/api/alarms/${a.id}`, { enabled: !a.enabled }), loadAlarms)} />
+            <i />
+          </label>
+        </div>
+      ))}
+      {!alarms.length && <div className="empty-block">맞춰 둔 알람이 없어요. 채팅에서 "내일 7시에 깨워 줘" 라고 하면 돼요.</div>}
+    </div>
   );
 }
 
-// ── 가계부 (창 안): 달 넘기기, 합계, 분류별 막대, 날짜별 목록, 기록은 채팅으로만
-const won = (n) => `${Number(n || 0).toLocaleString("ko-KR")}원`;
-const LICON = { 식비: "🍚", 카페: "☕", 교통: "🚌", 쇼핑: "🛍️", 생활: "🧺", "주거·통신": "🏠", 의료: "💊", "문화·여가": "🎬", 기타: "📦", 월급: "💰", 용돈: "💵", 기타수입: "💵" };
+// ── 가계부: 금액은 ₩ + 고정폭 숫자, 분류는 글자 칩(흑백)
+const won = (n) => `₩${Math.abs(Number(n || 0)).toLocaleString("ko-KR")}`;
+const signed = (n) => (Number(n || 0) < 0 ? "−" : "") + won(n);
+const catChar = (c) => (c || "기").replace(/^기타수입$/, "수").slice(0, 1);
+const CatChip = ({ c, inc }) => <span className={"cat-chip" + (inc ? " inc" : "")} aria-hidden="true">{catChar(c)}</span>;
+
+function CatBars({ cats, total }) {
+  const max = Math.max(1, ...cats.map((c) => c.amount));
+  return (
+    <div className="lg-bars">
+      {cats.map((c) => (
+        <div key={c.category} className="lg-bar">
+          <CatChip c={c.category} />
+          <span className="lg-cat">{c.category}</span>
+          {total > 0 && <span className="lg-pct">{Math.round((c.amount / total) * 100)}%</span>}
+          <span className="lg-amt">{won(c.amount)}</span>
+          <span className="lg-track"><i style={{ width: `${(c.amount / max) * 100}%` }} /></span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function LedgerTab({ bump, onErr }) {
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [sum, setSum] = useState(null);
@@ -487,47 +532,47 @@ function LedgerTab({ bump, onErr }) {
   const run = (p) => { onErr(""); return p.then(load).catch((e) => onErr(e.message)); };
   const byDay = [];
   for (const e of entries) { const last = byDay[byDay.length - 1]; if (last && last.day === e.date) last.items.push(e); else byDay.push({ day: e.date, items: [e] }); }
-  const max = Math.max(1, ...(sum?.by_category || []).map((c) => c.amount));
   const go = (n) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
+  const bal = sum?.balance || 0;
+  const now = new Date(), isThis = month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
   return (
     <div className="ledger">
       <div className="cal-nav">
-        <button className="icon-btn" aria-label="이전 달" onClick={() => go(-1)}>{Icon.sl}</button>
-        <span>{month.getFullYear()}년 {month.getMonth() + 1}월</span>
-        <button className="icon-btn" aria-label="다음 달" onClick={() => go(1)}>{Icon.sr}</button>
-        <button className="btn ghost sm" onClick={() => { const d = new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); }}>이번 달</button>
+        <span className="cal-month">{month.getFullYear()}년 {month.getMonth() + 1}월</span>
+        <button className={"cal-today" + (isThis ? " here" : "")} onClick={() => setMonth(new Date(now.getFullYear(), now.getMonth(), 1))}>이번 달</button>
+        <button className="icon-btn cal-arrow" aria-label="이전 달" onClick={() => go(-1)}>{Icon.sl}</button>
+        <button className="icon-btn cal-arrow" aria-label="다음 달" onClick={() => go(1)}>{Icon.sr}</button>
       </div>
       <div className="lg-totals">
         <div><small>지출</small><b>{won(sum?.expense)}</b></div>
         <div><small>수입</small><b>{won(sum?.income)}</b></div>
-        <div><small>남은 돈</small><b className={(sum?.balance || 0) < 0 ? "neg" : ""}>{(sum?.balance || 0) < 0 ? "−" : ""}{won(Math.abs(sum?.balance || 0))}</b></div>
+        <div><small>남은 돈</small><b className={bal < 0 ? "neg" : ""}>{signed(bal)}</b></div>
       </div>
       {sum?.by_category?.length > 0 && (
-        <div className="lg-bars">
-          {sum.by_category.map((c) => (
-            <div key={c.category} className="lg-bar">
-              <span className="lg-cat">{LICON[c.category] || "📦"} {c.category}</span>
-              <span className="lg-track"><i style={{ width: `${(c.amount / max) * 100}%` }} /></span>
-              <span className="lg-amt">{won(c.amount)}</span>
-            </div>
-          ))}
-        </div>
+        <>
+          <div className="sec-h"><span>분류별 지출</span></div>
+          <CatBars cats={sum.by_category} total={sum.expense} />
+        </>
       )}
+      {entries.length > 0 && <div className="sec-h"><span>내역</span><small>{entries.length}건</small></div>}
       <div className="lg-list">
-        {byDay.map((g) => (
-          <div key={g.day} className="lg-day">
-            <h4 className="lg-day-h"><span>{kDate(g.day)}</span><small>{won(g.items.filter((e) => e.type === "expense").reduce((a, e) => a + e.amount, 0))}</small></h4>
-            {g.items.map((e) => (
-              <div key={e.id} className="lg-row">
-                <span className="lg-ico" aria-hidden="true">{LICON[e.category] || "📦"}</span>
-                <span className="lg-text"><span>{e.memo || e.category}</span><small>{e.category}</small></span>
-                <b className={"lg-money" + (e.type === "income" ? " inc" : "")}>{e.type === "income" ? "+" : "−"}{won(e.amount)}</b>
-                <button className="icon-btn" title="지우기" aria-label="기록 지우기" onClick={() => run(api("DELETE", `/api/ledger/${e.id}`))}>{Icon.x}</button>
-              </div>
-            ))}
-          </div>
-        ))}
-        {!entries.length && <div className="hint">이 달 기록이 없습니다. 채팅에서 "점심 9000원 썼어" 라고 해도 돼요.</div>}
+        {byDay.map((g) => {
+          const spent = g.items.filter((e) => e.type === "expense").reduce((a, e) => a + e.amount, 0);
+          return (
+            <div key={g.day} className="lg-day">
+              <div className="lg-day-h"><span>{kDate(g.day)}</span>{spent > 0 && <small>−{won(spent)}</small>}</div>
+              {g.items.map((e) => (
+                <div key={e.id} className="lg-row">
+                  <CatChip c={e.category} inc={e.type === "income"} />
+                  <span className="lg-text"><span>{e.memo || e.category}</span>{e.memo && <small>{e.category}</small>}</span>
+                  <b className={"lg-money" + (e.type === "income" ? " inc" : "")}>{e.type === "income" ? "+" : "−"}{won(e.amount)}</b>
+                  <button className="icon-btn row-del" title="지우기" aria-label="기록 지우기" onClick={() => run(api("DELETE", `/api/ledger/${e.id}`))}>{Icon.x}</button>
+                </div>
+              ))}
+            </div>
+          );
+        })}
+        {!entries.length && <div className="empty-block">이 달 기록이 없어요. 채팅에서 "점심 9000원 썼어" 라고 하면 돼요.</div>}
       </div>
     </div>
   );
@@ -542,40 +587,34 @@ function LedgerMini({ bump, onErr, onOpen }) {
     .then(([s, l]) => { setSum(s); setEntries(l.entries); }).catch((e) => onErr(e.message));
   useEffect(() => { load(); }, [mk, bump]);
   const cats = (sum?.by_category || []).slice(0, 3);
-  const max = Math.max(1, ...cats.map((c) => c.amount));
   const recent = [...entries].sort((a, b) => (b.date + (b.created || "")).localeCompare(a.date + (a.created || ""))).slice(0, 3);
+  const bal = sum?.balance || 0;
   return (
     <div className="ledger lg-mini">
       <button className="lg-mini-totals" onClick={() => onOpen("ledger")} title="가계부 크게 보기">
-        <div><small>{d.getMonth() + 1}월 지출</small><b>{won(sum?.expense)}</b></div>
-        <div><small>남은 돈</small><b className={(sum?.balance || 0) < 0 ? "neg" : ""}>{(sum?.balance || 0) < 0 ? "−" : ""}{won(Math.abs(sum?.balance || 0))}</b></div>
+        <span className="lg-mini-main"><small>{d.getMonth() + 1}월 지출</small><b>{won(sum?.expense)}</b></span>
+        <span className="lg-mini-side"><small>남은 돈</small><b className={bal < 0 ? "neg" : ""}>{signed(bal)}</b></span>
       </button>
-      {cats.length > 0 && (
-        <div className="lg-bars">
-          {cats.map((c) => (
-            <div key={c.category} className="lg-bar">
-              <span className="lg-cat">{LICON[c.category] || "📦"} {c.category}</span>
-              <span className="lg-track"><i style={{ width: `${(c.amount / max) * 100}%` }} /></span>
-              <span className="lg-amt">{won(c.amount)}</span>
+      {cats.length > 0 && <CatBars cats={cats} total={sum?.expense || 0} />}
+      {recent.length > 0 && (
+        <div className="lg-list">
+          {recent.map((e) => (
+            <div key={e.id} className="lg-row">
+              <CatChip c={e.category} inc={e.type === "income"} />
+              <span className="lg-text"><span>{e.memo || e.category}</span></span>
+              <small className="lg-date">{Number(e.date.slice(5, 7))}.{Number(e.date.slice(8, 10))}</small>
+              <b className={"lg-money" + (e.type === "income" ? " inc" : "")}>{e.type === "income" ? "+" : "−"}{won(e.amount)}</b>
             </div>
           ))}
         </div>
       )}
-      <div className="lg-list">
-        {recent.map((e) => (
-          <div key={e.id} className="lg-row">
-            <span className="lg-ico" aria-hidden="true">{LICON[e.category] || "📦"}</span>
-            <span className="lg-text"><span>{e.memo || e.category}</span><small>{kDate(e.date)}</small></span>
-            <b className={"lg-money" + (e.type === "income" ? " inc" : "")}>{e.type === "income" ? "+" : "−"}{won(e.amount)}</b>
-          </div>
-        ))}
-        {!entries.length && <div className="hint">이번 달 기록이 없어요. 채팅에서 "점심 9000원 썼어" 라고 해도 돼요.</div>}
-      </div>
+      {!entries.length && <div className="empty-line">이번 달 기록이 없어요. "점심 9000원 썼어" 라고 말해 보세요.</div>}
     </div>
   );
 }
 
 // ── 캘린더·할 일·알람·가계부 창 (tab: cal | todo | alarm | ledger)
+const TABS = [["cal", "캘린더", CalIcon], ["todo", "할 일", TodoIcon], ["alarm", "알람", BellIcon], ["ledger", "가계부", WonIcon]];
 export function CalendarPanel({ onClose, bump, tab: tab0 = "cal" }) {
   const [tab, setTab] = useState(["cal", "todo", "alarm", "ledger"].includes(tab0) ? tab0 : "cal");
   const [err, setErr] = useState("");
@@ -584,21 +623,22 @@ export function CalendarPanel({ onClose, bump, tab: tab0 = "cal" }) {
   return (
     <div className="modal-back" onClick={onClose}>
       <div className="modal cal-panel" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <div className="cal-tabs">
-            <button className={tab === "cal" ? "on" : ""} onClick={() => setTab("cal")}>{CalIcon}캘린더</button>
-            <button className={tab === "todo" ? "on" : ""} onClick={() => setTab("todo")}>{TodoIcon}할 일</button>
-            <button className={tab === "alarm" ? "on" : ""} onClick={() => setTab("alarm")}>{BellIcon}알람</button>
-            <button className={tab === "ledger" ? "on" : ""} onClick={() => setTab("ledger")}>{WonIcon}가계부</button>
+        <div className="modal-head cal-head">
+          <div className="seg" role="tablist">
+            {TABS.map(([k, n, ic]) => (
+              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{ic}<span>{n}</span></button>
+            ))}
           </div>
-          <button className="icon-btn" onClick={onClose} title="닫기">{Icon.x}</button>
+          <button className="icon-btn" onClick={onClose} title="닫기" aria-label="닫기">{Icon.x}</button>
         </div>
-        {tab === "cal" && <MonthView bump={bump} onErr={setErr} />}
-        {tab === "todo" && <div style={{ marginTop: 12 }}><TodoList bump={bump} onErr={setErr} /></div>}
-        {tab === "alarm" && <AlarmTab bump={bump} onErr={setErr} />}
-        {tab === "ledger" && <LedgerTab bump={bump} onErr={setErr} />}
-        {err && <div className="err" style={{ marginTop: 10 }}>{err}</div>}
-        <div className="modal-row bottom">
+        <div className="cal-body">
+          {tab === "cal" && <MonthView bump={bump} onErr={setErr} />}
+          {tab === "todo" && <TodoList bump={bump} onErr={setErr} />}
+          {tab === "alarm" && <AlarmTab bump={bump} onErr={setErr} />}
+          {tab === "ledger" && <LedgerTab bump={bump} onErr={setErr} />}
+          {err && <div className="err left">{err}</div>}
+        </div>
+        <div className="modal-row bottom cal-foot">
           <p className="hint">{capNative() ? "앱이 폰 알람으로 예약합니다 (7일 앞까지, 앱을 열 때마다 갱신)." : `알람·일정 알림·할 일 마감은 이 화면(웹)이 열려 있을 때 울립니다.${pushOK() ? " 탭을 닫아도 받으려면 \"이 브라우저로 알림 받기\"." : perm === "granted" ? " 브라우저 알림 켜짐." : ""}`}</p>
           <span className="cal-foot-btns">
             <button className="btn ghost sm" onClick={beep} title="소리가 나는지 확인 (휴대폰은 한 번 눌러 둬야 소리가 납니다)">소리 시험</button>
@@ -611,24 +651,29 @@ export function CalendarPanel({ onClose, bump, tab: tab0 = "cal" }) {
   );
 }
 
-// ── 오른쪽 상시 패널: 작은 달력(고른 날 일정) + 할 일. onOpen(tab): 큰 창 열기, onClose: 접기(중간 폭)·시트 닫기(휴대폰)
+// ── 오른쪽 상시 패널: 작은 달력(고른 날 일정) + 할 일 + 가계부 요약. onOpen(tab): 큰 창 열기, onClose: 접기(중간 폭)·시트 닫기(휴대폰)
 export function SidePanel({ bump, onOpen, onClose }) {
   const [err, setErr] = useState("");
   return (
     <aside className="rpanel" aria-label="캘린더, 할 일, 가계부">
       <div className="rp-head">
         <span className="rp-title">캘린더 · 할 일 · 가계부</span>
-        <button className="icon-btn" onClick={() => onOpen("ledger")} title="가계부" aria-label="가계부 열기">{WonIcon}</button>
         <button className="icon-btn" onClick={() => onOpen("alarm")} title="알람" aria-label="알람 열기">{BellIcon}</button>
         <button className="icon-btn" onClick={() => onOpen("cal")} title="크게 보기" aria-label="크게 보기">{ExpandIcon}</button>
         <button className="icon-btn rp-close" onClick={onClose} title="닫기" aria-label="패널 닫기">{Icon.x}</button>
       </div>
       <div className="rp-body">
-        <MonthView bump={bump} compact onErr={setErr} />
-        <h4 className="rp-h rp-todo-h">{TodoIcon}할 일</h4>
-        <TodoList bump={bump} compact onErr={setErr} />
-        <h4 className="rp-h rp-todo-h">{WonIcon}가계부</h4>
-        <LedgerMini bump={bump} onErr={setErr} onOpen={onOpen} />
+        <section className="rp-sec">
+          <MonthView bump={bump} compact onErr={setErr} />
+        </section>
+        <section className="rp-sec">
+          <button className="sec-h sec-link" onClick={() => onOpen("todo")}><span>할 일</span><i>{Icon.sr}</i></button>
+          <TodoList bump={bump} compact onErr={setErr} />
+        </section>
+        <section className="rp-sec">
+          <button className="sec-h sec-link" onClick={() => onOpen("ledger")}><span>가계부</span><i>{Icon.sr}</i></button>
+          <LedgerMini bump={bump} onErr={setErr} onOpen={onOpen} />
+        </section>
         {err && <div className="err left">{err}</div>}
       </div>
     </aside>
