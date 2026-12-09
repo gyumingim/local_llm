@@ -565,3 +565,73 @@ a { color: inherit; }
 .alarm-notice span { flex: 1; min-width: 0; }
 .alarm-notice .btn { flex: none; background: var(--bg, #fff); color: var(--text, #0d0d0d); border: 0; border-radius: 999px; padding: 6px 12px; font-weight: 600; }
 .alarm-notice .x { flex: none; color: inherit; opacity: .7; background: transparent; border: 0; font-size: 18px; width: 28px; height: 28px; }
+
+/* ── 오른쪽 상시 패널 (달력 + 할 일) — 1100px 이상 늘 보임, 768~1100 접기, 768 미만 전체 화면 시트 ── */
+.rpanel {
+  width: 320px; flex: none; display: flex; flex-direction: column; min-height: 0;
+  background: var(--bg); border-left: 1px solid var(--border);
+  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+}
+.rp-head { height: 56px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 8px 0 16px; }
+.rp-title { flex: 1; font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.rp-close { display: none; }
+.rp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 18px; }
+.rp-h { display: flex; align-items: center; gap: 6px; margin: 14px 0 6px; font-size: 13.5px; font-weight: 600; color: var(--text); }
+.rp-h svg { color: var(--dim); }
+.rp-todo-h { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
+.cal-compact .cal-nav { margin: 0 0 4px; gap: 2px; }
+.cal-compact .cal-nav span { font-size: 14.5px; min-width: 96px; }
+.cal-compact .cal-grid { gap: 0; }
+.cal-compact .cal-wd { font-size: 11px; }
+.cal-compact .cal-cell { aspect-ratio: 1 / 1; padding: 3px 0 0; gap: 1px; border-radius: 8px; }
+.cal-compact .cal-num { font-size: 12.5px; width: 24px; height: 24px; line-height: 24px; }
+.cal-compact .cal-dots i { width: 4px; height: 4px; }
+.cal-compact .mem { padding: 6px 4px 6px 10px; font-size: 13px; }
+.cal-compact .cal-item b { min-width: 44px; font-size: 12.5px; }
+.cal-compact .hint { margin: 0; }
+.icon-btn.cal-btn.on { color: var(--text); }
+
+@media (max-width: 1279px) and (min-width: 1100px) { .rpanel { width: 290px; } }
+/* 결과물 창이 열리면 대화가 좁아지지 않게 패널을 숨김 (시트로 연 것은 그대로) */
+.shell.art-open:not(.rp-sheet) .rpanel { display: none; }
+@media (max-width: 1099px) {
+  .shell:not(.rp-open) .rpanel { display: none; }
+  .rpanel { width: 300px; }
+  .rp-close { display: inline-flex; }
+}
+@media (max-width: 767px) {
+  .shell .rpanel { display: none; }
+  .shell.rp-sheet .rpanel { display: flex; position: fixed; inset: 0; z-index: 22; width: auto; border-left: 0; }
+  .rp-body { padding: 0 16px 24px; }
+  .cal-compact .cal-cell { aspect-ratio: 1 / 0.85; }
+  .cal-compact .cal-num { font-size: 14px; width: 28px; height: 28px; line-height: 28px; }
+}
+
+/* ── 할 일 ── */
+.todo-form { margin-top: 0; }
+.todos .todo-form { margin-bottom: 8px; }
+.todo-list { display: flex; flex-direction: column; }
+.todo { display: flex; align-items: center; gap: 10px; padding: 7px 2px 7px 4px; border-bottom: 1px solid var(--border); }
+.todo:last-child { border-bottom: 0; }
+.todo-check { position: relative; flex: none; width: 20px; height: 20px; cursor: pointer; }
+.todo-check input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.todo-check i { position: absolute; inset: 0; border: 1.6px solid var(--border-strong); border-radius: 50%; display: grid; place-items: center; color: transparent; transition: background 0.12s, border-color 0.12s; pointer-events: none; }
+.todo-check:hover i { border-color: var(--dim); }
+.todo-check input:checked + i { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.todo-check input:focus-visible + i { outline: 2px solid var(--border-strong); outline-offset: 2px; }
+.todo-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.todo-title { font-size: 14px; color: var(--text); word-break: break-word; }
+.todo-due { font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.todo-due.late { color: var(--err); font-weight: 500; }
+.todo.done .todo-title { text-decoration: line-through; color: var(--faint); }
+.todo-del { flex: none; opacity: 0; padding: 4px; }
+.todo:hover .todo-del, .todo-del:focus-visible { opacity: 1; }
+@media (hover: none) { .todo-del { opacity: 1; } }
+.todo-done-toggle { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; padding: 4px 6px 4px 2px; border: 0; background: transparent; color: var(--dim); font-size: 12.5px; border-radius: 8px; }
+.todo-done-toggle:hover { color: var(--text); }
+.todo-done-toggle .chev { display: inline-flex; transition: transform 0.15s; }
+.todo-done-toggle .chev svg { width: 14px; height: 14px; }
+.todo-done-toggle .chev.open { transform: rotate(90deg); }
+.todos.compact .cal-form-row .ins { padding: 7px 8px; }
+.todos.compact .cal-form-row .btn { padding: 8px 12px; }
+.todos.compact .cal-form-row input[type="date"] { flex: 1.4; }

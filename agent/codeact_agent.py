@@ -424,7 +424,7 @@ Helpers already available (call directly, no import needed):
 - image_search(query, k=3) -> 이미지를 찾아 images/ 에 내려받고 [{path, title, source, desc}] 를 돌려줌 (path 예: 'images/고양이_1.jpg', 그대로 쓰면 됨) (비전 모델이 검색어와 안 맞는 그림은 걸러 냄). 내려받은 그림은 사용자 화면에 자동으로 보인다. "~ 이미지/사진 찾아줘" 는 사이트 링크를 주지 말고 이것을 써라. 답에는 각 그림의 desc 와 출처 [제목](source) 를 적고, 그림 파일 경로·![]() 는 적지 마라
 - 이전 대화에서 만든·찾은 파일이 지금도 있다고 가정하거나 파일 이름을 짐작하지 마라. 그림은 아래 [지금 images/ 에 있는 그림] 목록의 이름만 쓰고, 목록이 없거나 원하는 그림이 없으면 image_search 로 다시 찾아라. 다른 파일은 os.listdir() 로 실제 이름을 먼저 확인하라
 - remember(fact) -> 사용자에 대해 계속 기억할 사실 저장 (다음 대화부터 자동 반영). 사용자가 "기억해"라고 하거나 이름·선호·환경처럼 계속 쓸 정보를 알려 주면 써라
-- 일정·알람은 이 도구로 (remember 나 .ics·.py 파일 말고): add_event(title, start, remind_min=None) · list_events(start_date, end_date) · set_alarm(time, label="", repeat="none") · list_alarms(). 시각은 위 [지금] 기준 절대 시각 "YYYY-MM-DDTHH:MM", repeat 는 none|daily|weekdays. 알람·알림은 사용자의 웹 화면이 열려 있을 때 울린다
+- 일정·알람은 이 도구로 (remember 나 .ics·.py 파일 말고): add_event(title, start, remind_min=None) · list_events(start_date, end_date) · set_alarm(time, label="", repeat="none") · list_alarms() · 할 일은 add_todo(title, due=None) · list_todos(). 시각은 위 [지금] 기준 절대 시각 "YYYY-MM-DDTHH:MM", repeat 는 none|daily|weekdays. 알람·알림은 사용자의 웹 화면이 열려 있을 때 울린다
 - 웹페이지·게임·계산기 화면 등 브라우저에서 보는 결과물을 원하면 CSS·JS 를 모두 넣은 단일 .html 파일로 저장하라 (외부 파일·CDN 없이) — 사용자 화면 오른쪽 미리보기 창에서 바로 실행된다
 - read_file(path) -> 어떤 형식이든 글로 읽기: txt·md·csv·tsv·json·코드, pdf, docx, pptx, xlsx·xls, 한글 hwp·hwpx. 첨부 파일(uploads/)은 먼저 이걸로 읽고 답하라
 - 파일 만들기·고치기 (결과 파일은 사용자가 화면에서 내려받는다. 원본 첨부는 덮어쓰지 말고 새 이름으로 저장):
@@ -863,7 +863,106 @@ def _cal_list_alarms():
     return [_cal.k_alarm(a) for a in _cal.list_alarms()] or "저장된 알람 없음"
 
 
-_CAL_TOOLS = ("add_event", "list_events", "delete_event", "set_alarm", "list_alarms", "change_alarm")
+def _cal_add_todo(title, due=None, note=""):
+    """namespace 에 주입 — 할 일 저장 → 확인 문장"""
+    t = _cal.add_todo(title=title, due=due, note=note)
+    emit({"t": "calendar"})
+    return f"할 일에 넣음: {_cal.k_todo(t)}"
+
+
+def _cal_list_todos(status="open"):
+    return [_cal.k_todo(t) for t in _cal.list_todos(status)] or "할 일 없음"
+
+
+_TODO_TOOLS = ("add_todo", "list_todos", "complete_todo", "delete_todo")
+_CAL_TOOLS = ("add_event", "list_events", "delete_event", "set_alarm", "list_alarms", "change_alarm") + _TODO_TOOLS
+# 사용자 글에 날짜·시각 말이 하나도 없으면 모델이 지어낸 마감은 버림
+_WHEN_WORDS = re.compile(r"\d|오늘|내일|모레|글피|요일|이번|다음|주말|월말|까지|마감|아침|저녁|오전|오후|밤|점심|새벽|낮|정오|자정|뒤|후에")
+_ALL_WORDS = re.compile(r"전부|모두|다\s*(지워|삭제|끝|완료|했|체크)|싹|all", re.I)
+
+
+def _todo_find(which, pool):
+    w = re.sub(r"\s+", " ", str(which or "")).strip()
+    w = re.sub(r"\s*(할\s*일|하기|은|는|을|를)$", "", w).strip()
+    if not w:
+        return []
+    ns = lambda x: re.sub(r"\s+", "", x)
+    return [t for t in pool if ns(w) in ns(t["title"]) or ns(t["title"]) in ns(w)]
+
+
+def _todo_tool(name, args, task, now):
+    """할 일 도구 실행 → 답 문장 (코드 틀, 모델 다시 안 부름)"""
+    if name == "add_todo":
+        title = re.sub(r"\s+", " ", str(args.get("title") or "")).strip()[:120]
+        title = re.sub(r"\s*(을|를)?\s*(할\s*일|할일)(에|로)?\s*(추가|넣어|등록).*$", "", title).strip()
+        if not title or title.lower() in ("title", "제목", "할 일", "할일", "todo", "task", "이름", "내용"):
+            raise ValueError("제목이 없음")
+        raw = str(args.get("due") or "").strip()
+        due, note = None, ""
+        secs = 0
+        if re.search(r"(초|분|시간)\s*(뒤|후|있다|지나)", task):  # "3시간 뒤까지" — 코드가 직접 셈
+            for n, u in re.findall(r"(\d+)\s*(초|분|시간)", task):
+                secs += int(n) * {"초": 1, "분": 60, "시간": 3600}[u]
+        if 0 < secs <= 30 * 24 * 3600:
+            due = _cal.fmt_dt((now + _td(seconds=secs)).replace(second=0))
+        elif raw and _WHEN_WORDS.search(task):
+            dt, note = _cal_when(raw, task, "event", now)
+            due = str(dt.date()) if len(raw) == 10 else _cal.fmt_dt(dt.replace(second=0))
+        t = _cal.add_todo(title=title, due=due)
+        emit({"t": "calendar"})
+        ans = f"✅ 할 일에 넣었어요: **{t['title']}**" + (f" ({_cal.k_due(t['due'])}까지)" if t["due"] else "")
+        if t["due"] and len(t["due"]) > 10:
+            ans += " — 그 시각에 알려 드릴게요."
+        return ans + (f"\n\n{note}" if note else "")
+    if name == "list_todos":
+        f = str(args.get("filter") or "미완료").strip()
+        today = now.date()
+        if f == "완료":
+            ts, label = _cal.list_todos("done")[:20], "끝낸 일"
+        elif f == "전체":
+            ts, label = _cal.list_todos("all"), "할 일 (전체)"
+        elif f == "오늘":
+            ts = [t for t in _cal.list_todos("open") if t.get("due") and _cal.parse_dt(t["due"]).date() <= today]
+            label = "오늘까지 할 일"
+        else:
+            ts, label = _cal.list_todos("open"), "할 일"
+        if not ts:
+            return {"완료": "끝낸 할 일이 없어요.", "오늘": "오늘까지 할 일은 없어요."}.get(f, "할 일이 없어요.")
+        lines = [f"**{label}** ({len(ts)}개)", ""]
+        for t in ts:
+            late = not t.get("done") and t.get("due") and (_cal.parse_dt(t["due"]) < now if len(t["due"]) > 10 else _cal.parse_dt(t["due"]).date() < today)
+            lines.append(("- ☑ " if t.get("done") else "- ☐ ") + t["title"] + (f" — {_cal.k_due(t['due'], today)}까지" if t.get("due") and not t.get("done") else "") + (" (지남)" if late else ""))
+        return "\n".join(lines)
+    if name in ("complete_todo", "delete_todo"):
+        which = str(args.get("which") or "").strip()
+        if name == "complete_todo":
+            done = args.get("done", True)
+            done = not (done is False or str(done).lower() in ("false", "0", "no"))
+            pool = _cal.list_todos("open" if done else "done")
+        else:
+            pool = _cal.list_todos("all")
+        if which.lower() in ("all", "전부", "모두", "다") and _ALL_WORDS.search(task):
+            hit = pool
+        elif name == "delete_todo" and which in ("완료", "끝낸 것", "done") and re.search(r"완료|끝낸|체크한|한 것|했던", task):
+            hit = [t for t in pool if t.get("done")]
+        else:
+            hit = _todo_find(which, pool)
+        if not hit:
+            return ("해당하는 할 일을 찾지 못했어요." if pool else "할 일이 없어요.") + (" '할 일 보여줘' 라고 하면 목록을 볼 수 있어요." if pool else "")
+        if len(hit) > 1 and not (which.lower() in ("all", "전부", "모두", "다", "완료", "끝낸 것", "done")):
+            return "여러 개가 맞아요 — 어느 것인지 알려 주세요:\n\n" + "\n".join("- " + t["title"] for t in hit)
+        for t in hit:
+            if name == "delete_todo":
+                _cal.delete_todo(t["id"])
+            else:
+                _cal.update_todo(t["id"], done=done)
+        emit({"t": "calendar"})
+        if name == "delete_todo":
+            verb = "할 일에서 지웠어요"
+        else:
+            verb = "끝냈어요 ✅" if done else "다시 할 일로 돌렸어요"
+        return (f"{len(hit)}개를 " if len(hit) > 1 else "") + f"{verb}:\n\n" + "\n".join("- " + t["title"] for t in hit)
+    raise ValueError(f"모르는 도구 {name}")
 
 
 def _cal_range(args, now):
@@ -900,6 +999,8 @@ def _cal_range(args, now):
 def _cal_tool(name, args, task):
     """일정·알람 도구 실행 → 사용자에게 보일 답 문장 (모델을 다시 부르지 않음)"""
     now = _dtm.now().replace(second=0, microsecond=0)
+    if name in _TODO_TOOLS:
+        return _todo_tool(name, args, task, now)
     if name == "add_event":
         title = re.sub(r"\s+", " ", str(args.get("title") or "")).strip()
         if not title or title.lower() in ("title", "제목", "일정"):
@@ -1054,6 +1155,20 @@ _TOOLS = [
         "parameters": {"type": "object", "properties": {
             "which": {"type": "string", "description": "all 또는 알람 이름이나 시각(HH:MM)"},
             "action": {"type": "string", "enum": ["off", "on", "delete"]}}, "required": ["which", "action"]}}},
+    {"type": "function", "function": {"name": "add_todo", "description": "해야 할 일·사야 할 것·마감을 할 일 목록에 넣는다 ('할 일에 추가', '~해야 돼', '~사야 해'). 정해진 시각에 울리는 알람이나 약속은 이것 말고 set_alarm·add_event.",
+        "parameters": {"type": "object", "properties": {
+            "title": {"type": "string", "description": "사용자가 말한 할 일 (짧게, 날짜·시각 말은 빼고)"},
+            "due": {"type": "string", "description": "마감을 말했을 때만: YYYY-MM-DDTHH:MM, 시각이 없으면 YYYY-MM-DD"}}, "required": ["title"]}}},
+    {"type": "function", "function": {"name": "list_todos", "description": "할 일 목록을 보여 준다 ('할 일 뭐 있어?').",
+        "parameters": {"type": "object", "properties": {
+            "filter": {"type": "string", "enum": ["미완료", "오늘", "전체", "완료"], "description": "말이 없으면 미완료"}}, "required": []}}},
+    {"type": "function", "function": {"name": "complete_todo", "description": "할 일을 끝냈다고 체크한다 ('~ 했어', '~ 완료'). done=false 면 되돌림.",
+        "parameters": {"type": "object", "properties": {
+            "which": {"type": "string", "description": "할 일 제목의 일부, 또는 all"},
+            "done": {"type": "boolean"}}, "required": ["which"]}}},
+    {"type": "function", "function": {"name": "delete_todo", "description": "할 일을 목록에서 지운다.",
+        "parameters": {"type": "object", "properties": {
+            "which": {"type": "string", "description": "할 일 제목의 일부, all, 또는 완료(끝낸 것 전부)"}}, "required": ["which"]}}},
     {"type": "function", "function": {"name": "get_weather", "description": "실시간 날씨와 3일 예보. 날씨·기온·비/눈·우산 질문에 쓴다.",
         "parameters": {"type": "object", "properties": {"city": {"type": "string", "description": "영어 도시 이름 (서울→Seoul, 부산→Busan). 장소가 없으면 이전 대화의 장소, 그것도 없으면 Seoul"},
                                                       "days": {"type": "array", "items": {"type": "string", "enum": ["오늘", "내일", "모레"]},
@@ -1065,8 +1180,8 @@ _TOOLS = [
 ]
 _TOOL_SYS = ("너는 사용자의 개인 비서다. 인사·잡담·변하지 않는 상식·번역·글쓰기·조언은 도구 없이 한국어로 짧고 자연스럽게 바로 답한다. "
              "날씨는 get_weather, 최신·현재 정보는 web_search, 계산·사진·파일·여러 단계 작업은 use_agent 를 부른다. "
-             "일정 저장·보기·지우기는 add_event·list_events·delete_event, 알람은 set_alarm·list_alarms·change_alarm 을 부른다 "
-             "(날짜·시각은 [지금]·[날짜표] 기준 절대 시각으로). 확실하지 않은 사실은 지어내지 마라.")
+             "일정 저장·보기·지우기는 add_event·list_events·delete_event, 알람은 set_alarm·list_alarms·change_alarm, "
+             "할 일(해야 할 일·살 것·마감)은 add_todo·list_todos·complete_todo·delete_todo 를 부른다 (날짜·시각은 [지금]·[날짜표] 기준 절대 시각으로). 확실하지 않은 사실은 지어내지 마라.")
 
 
 def _tool_call(messages):
@@ -1224,7 +1339,8 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
     ns = {"__name__": "__agent__", "open": _open_utf8, "web_search": _web_search, "fetch_url": _fetch_url, "get_weather": _get_weather, "see_image": _see_image, "ocr": _ocr, "image_search": _image_search, "remember": _remember, "final_answer": _final_answer, "read_file": _read_file, "make_pdf": _make_pdf,
           "save_skill": _save_skill, "use_skill": _use_skill, "run_py": _run_py,
           "search_codebase": _search_codebase, "grep_code": _grep_code,
-          "add_event": _cal_add_event, "list_events": _cal_list_events, "set_alarm": _cal_set_alarm, "list_alarms": _cal_list_alarms}
+          "add_event": _cal_add_event, "list_events": _cal_list_events, "set_alarm": _cal_set_alarm, "list_alarms": _cal_list_alarms,
+          "add_todo": _cal_add_todo, "list_todos": _cal_list_todos}
     _sk = _load_skills()
     _hint = ("\nSaved skills available via use_skill(name): " + ", ".join(_sk)) if _sk else ""
     # md 압축 메모리: PROJECT_MAP.md 있으면 프로젝트 구조를 자동 주입 (32K 안에서 전체 파악)

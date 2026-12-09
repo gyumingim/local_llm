@@ -6,7 +6,7 @@ import {
 import { Markdown } from "./render.jsx";
 import ArtifactPanel from "./Artifact.jsx";
 import { Lightbox, ProjectModal, Settings } from "./Modals.jsx";
-import { AlarmNotice, AlarmRinger, CalIcon, CalendarPanel, NativeAlarms } from "./Calendar.jsx";
+import { AlarmNotice, AlarmRinger, CalIcon, CalendarPanel, NativeAlarms, SidePanel } from "./Calendar.jsx";
 
 const STYLES = {
   "": { label: "기본 스타일", text: "" },
@@ -128,7 +128,17 @@ export default function App({ account }) {
   const [q, setQ] = useState(""); // 대화 검색
   const [rename, setRename] = useState(null); // {id, text}
   const [listening, setListening] = useState(false);
-  const [cal, setCal] = useState(false); // 캘린더·알람 창
+  const [cal, setCal] = useState(false); // 캘린더·할 일·알람 창: false | "cal" | "todo" | "alarm"
+  // 오른쪽 상시 패널 (달력 + 할 일): 1100px 이상은 늘 보임, 768~1100 은 접기(rp, 기억), 768 미만은 전체 화면 시트(sheet)
+  const [rp, setRpState] = useState(() => store.get("rightPanel.open", true));
+  const setRp = (v) => { setRpState(v); store.set("rightPanel.open", v); };
+  const [sheet, setSheet] = useState(false);
+  const calButton = () => {
+    const w = window.innerWidth;
+    if (w < 768) setSheet(true);
+    else if (w < 1100) setRp(!rp);
+    else setCal("cal");
+  };
   const [calBump, setCalBump] = useState(0); // 에이전트가 일정·알람을 바꾸면 +1 → 창·알람 목록 다시 읽음
   const abortRef = useRef(null);
   const runIdRef = useRef(null);
@@ -485,7 +495,7 @@ export default function App({ account }) {
 
   return (
     <div
-      className={"shell" + (side ? " side-open" : "") + (art ? " art-open" : "")}
+      className={"shell" + (side ? " side-open" : "") + (art ? " art-open" : "") + (rp ? " rp-open" : "") + (sheet ? " rp-sheet" : "")}
       onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDrag(false); }}
       onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files); }}
@@ -516,7 +526,7 @@ export default function App({ account }) {
           {recent.map(convItem)}
           {shownConvs.length === 0 && <div className="side-empty">{q ? "검색 결과가 없습니다" : "아직 대화가 없습니다"}</div>}
         </nav>
-        <button className="side-foot cal-open" onClick={() => { setCal(true); if (window.innerWidth <= 900) setSide(false); }} title="일정·알람">{CalIcon}<span>캘린더 · 알람</span></button>
+        <button className="side-foot cal-open" onClick={() => { setCal("cal"); if (window.innerWidth <= 900) setSide(false); }} title="캘린더 · 알람 · 할 일">{CalIcon}<span>캘린더 · 알람 · 할 일</span></button>
         <button className="side-foot" onClick={() => setModal("settings")} title="공통 지침·기억 설정">{Icon.gear}<span>설정 · 지침 · 기억</span></button>
         {account?.auth && account.user && (
           <div className="side-foot side-account" title={account.user.email}>
@@ -535,7 +545,7 @@ export default function App({ account }) {
             {project && <span className="proj-chip">{Icon.folder}{project.name}</span>}
             {empty ? "" : curConv?.title || msgs.find((m) => m.role === "user")?.text.slice(0, 40)}
           </div>
-          <button className="icon-btn" onClick={() => setCal(true)} title="캘린더 · 알람">{CalIcon}</button>
+          <button className={"icon-btn cal-btn" + (rp ? " on" : "")} onClick={calButton} title="캘린더 · 할 일" aria-label="캘린더 · 할 일">{CalIcon}</button>
           {!empty && <button className="icon-btn" onClick={exportChat} title="마크다운으로 내보내기" disabled={busy}>{Icon.export}</button>}
         </header>
 
@@ -659,6 +669,9 @@ export default function App({ account }) {
         )}
       </div>
 
+      <SidePanel bump={calBump} onOpen={(t) => { setSheet(false); setCal(t); }}
+        onClose={() => { if (window.innerWidth < 768) setSheet(false); else setRp(false); }} />
+
       {/* key: 다른 결과물을 열면 창을 새로 그림 (이전 결과물 코드가 한 번 섞여 실행되던 문제 방지) */}
       {art && <ArtifactPanel key={`${art.kind}:${art.path || ""}:${art.title}:${(art.code || "").length}`} art={art} versions={artVersions} onClose={() => setArt(null)} />}
       {box && <Lightbox box={box} setBox={setBox} />}
@@ -666,10 +679,10 @@ export default function App({ account }) {
       {modal?.project && (
         <ProjectModal project={modal.project} onSave={saveProject} onDelete={deleteProject} onClose={() => setModal(null)} />
       )}
-      {cal && <CalendarPanel bump={calBump} onClose={() => setCal(false)} />}
+      {cal && <CalendarPanel bump={calBump} tab={cal} onClose={() => setCal(false)} />}
       <AlarmNotice />
       <AlarmRinger bump={calBump} />
-      <NativeAlarms bump={calBump} onOpen={() => setCal(true)} />
+      <NativeAlarms bump={calBump} onOpen={() => setCal("cal")} />
       {drag && <div className="dropzone">여기에 파일을 놓으세요</div>}
     </div>
   );

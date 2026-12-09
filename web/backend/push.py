@@ -115,6 +115,9 @@ def _payload(x, key):
     if x["kind"] == "event":
         body = f"{x['start'][11:16] + ' ' if len(x.get('start') or '') >= 16 else ''}{x['label']} ({x.get('remind_min')}분 전 알림)"
         title = "일정 알림"
+    elif x["kind"] == "todo":
+        body = f"{(x.get('fire_at') or '')[11:16]} {x['label'].removeprefix('할 일: ')} (마감)"
+        title = "✅ 할 일"
     else:
         body = f"{(x.get('fire_at') or '')[11:16]} {x['label']}"
         title = "⏰ 알람"

@@ -5,6 +5,8 @@
 - events: {id, title, start, end, all_day, note, remind_min}
 - alarms: {id, time, label, repeat: none|daily|weekdays|weekly, days: [0..6 (월=0)], enabled}
   반복 알람의 time 은 "처음 울릴 날짜 + 시각" (그 날짜 이전에는 안 울림)
+- todos: {id, title, done, due ("YYYY-MM-DDTHH:MM" | "YYYY-MM-DD" | None), remind, created, done_at, note}
+  due 에 시각이 있고 remind 이고 안 끝났으면 upcoming() 에 kind "todo" 로 나옴 (웹·푸시·폰 알람이 그대로 울림)
 쓰기: 잠금 파일(.lock, O_EXCL) 로 프로세스끼리 순서를 맞추고, 임시 파일에 쓴 뒤 os.replace 로 한 번에 바꿈.
 """
 import contextlib
@@ -63,6 +65,7 @@ def _read():
         d = {}
     d.setdefault("events", [])
     d.setdefault("alarms", [])
+    d.setdefault("todos", [])
     return d
 
 
@@ -144,6 +147,27 @@ def _clean_alarm(a):
             "days": days if rep == "weekly" else [], "enabled": bool(a.get("enabled", True))}
 
 
+def _clean_due(v):
+    """None/'' → None, 날짜만 → 'YYYY-MM-DD', 시각 있음 → 'YYYY-MM-DDTHH:MM'"""
+    if v in (None, ""):
+        return None
+    s = str(v).strip()
+    if not s:
+        return None
+    dt = parse_dt(s)
+    return dt.strftime("%Y-%m-%d") if len(s) == 10 else dt.strftime("%Y-%m-%dT%H:%M")
+
+
+def _clean_todo(t):
+    now = datetime.now().strftime("%Y-%m-%dT%H:%M")
+    done = bool(t.get("done"))
+    rem = t.get("remind")
+    return {"id": t.get("id") or uuid.uuid4().hex[:8], "title": str(t.get("title") or "").strip()[:200] or "(제목 없음)",
+            "done": done, "due": _clean_due(t.get("due")), "remind": True if rem is None else bool(rem),
+            "created": t.get("created") or now, "done_at": (t.get("done_at") or now) if done else None,
+            "note": str(t.get("note") or "")[:1000]}
+
+
 def _sort_key(e):
     return e["start"]
 
@@ -217,6 +241,47 @@ def delete_alarm(aid):
         return len(d["alarms"]) < n
 
 
+# ── 할 일 ────────────────────────────────────────
+def _todo_key(t):
+    # 마감 있는 것 (이른 순) 먼저, 그다음 만든 순
+    due = t.get("due") or ""
+    return ((due + "T23:59")[:16] if due else "9999", t.get("created") or "")
+
+
+def list_todos(status="all"):
+    """status: all | open | done — 안 끝난 것(마감 순) 다음에 끝난 것(최근에 끝낸 순)"""
+    ts = load()["todos"]
+    op = sorted([t for t in ts if not t.get("done")], key=_todo_key)
+    dn = sorted([t for t in ts if t.get("done")], key=lambda t: t.get("done_at") or "", reverse=True)
+    return op if status == "open" else dn if status == "done" else op + dn
+
+
+def add_todo(**fields):
+    t = _clean_todo({**fields, "id": None, "created": None, "done": False, "done_at": None})
+    with _edit() as d:
+        d["todos"].append(t)
+    return t
+
+
+def update_todo(tid, **fields):
+    with _edit() as d:
+        for i, t in enumerate(d["todos"]):
+            if t.get("id") == tid:
+                new = {**t, **fields, "id": tid}
+                if "done" in fields and bool(fields["done"]) != bool(t.get("done")):
+                    new["done_at"] = None  # 다시 끝내면 지금 시각, 되돌리면 비움
+                d["todos"][i] = _clean_todo(new)
+                return d["todos"][i]
+    return None
+
+
+def delete_todo(tid):
+    with _edit() as d:
+        n = len(d["todos"])
+        d["todos"] = [t for t in d["todos"] if t.get("id") != tid]
+        return len(d["todos"]) < n
+
+
 def _matches(a, day):
     rep = a.get("repeat") or "none"
     if rep == "daily":
@@ -275,6 +340,17 @@ def upcoming(hours=48, past_min=0, now=None):
         if after < t <= until:
             out.append({"kind": "event", "id": e["id"], "label": e.get("title") or "일정", "fire_at": fmt_dt(t),
                         "epoch": int(t.timestamp()), "start": e["start"], "remind_min": e["remind_min"]})
+    for td in d.get("todos", []):
+        due = str(td.get("due") or "")
+        if td.get("done") or not td.get("remind", True) or len(due) < 16:
+            continue
+        try:
+            t = parse_dt(due)
+        except ValueError:
+            continue
+        if after < t <= until:
+            out.append({"kind": "todo", "id": td["id"], "label": f"할 일: {td.get('title') or ''}", "fire_at": fmt_dt(t),
+                        "epoch": int(t.timestamp()), "due": due})
     return sorted(out, key=lambda x: x["epoch"])
 
 
@@ -287,6 +363,21 @@ def k_event(e):
     t = parse_dt(e["start"])
     s = k_date(t) + ("" if e.get("all_day") else f" {t:%H:%M}")
     return f"{s} {e.get('title', '')}"
+
+
+def k_due(due, today=None):
+    """마감 → '오늘 18:00' · '내일' · '12월 3일(수) 09:00'"""
+    if not due:
+        return ""
+    t = parse_dt(due)
+    today = today or date.today()
+    day = "오늘" if t.date() == today else "내일" if t.date() == today + timedelta(days=1) else k_date(t)
+    return day + (f" {t:%H:%M}" if len(str(due)) > 10 else "")
+
+
+def k_todo(t):
+    s = ("☑ " if t.get("done") else "") + (t.get("title") or "")
+    return s + (f" ({k_due(t['due'])}까지)" if t.get("due") and not t.get("done") else "")
 
 
 def k_repeat(a):

@@ -1,5 +1,5 @@
-// 캘린더·알람 창 + 알람 울리기 (웹 화면이 열려 있는 동안)
-// 자료는 백엔드 /api/events · /api/alarms (data/calendar.json, 에이전트와 같은 파일)
+// 캘린더·알람·할 일 창 + 오른쪽 상시 패널 + 알람 울리기 (웹 화면이 열려 있는 동안)
+// 자료는 백엔드 /api/events · /api/alarms · /api/todos (data/calendar.json, 에이전트와 같은 파일)
 import { useEffect, useRef, useState } from "react";
 import { Icon, store } from "./lib.jsx";
 
@@ -8,6 +8,17 @@ const sv = (d, w = 18, sw = 1.6) => (
 );
 export const CalIcon = sv(<><rect x="3.5" y="4.5" width="13" height="12" rx="2" /><path d="M3.5 8.5h13M7 3v3M13 3v3" /></>, 17);
 const BellIcon = sv(<path d="M6 13.5V9a4 4 0 0 1 8 0v4.5l1.5 1.5h-11zM8.5 17h3" />, 16);
+export const TodoIcon = sv(<><rect x="3.5" y="3.5" width="13" height="13" rx="3" /><path d="M7 10l2.2 2.2L13.5 8" /></>, 16);
+const ExpandIcon = sv(<path d="M12 3.5h4.5V8M8 16.5H3.5V12M16.5 3.5L11.5 8.5M3.5 16.5l5-5" />, 15);
+const PanelIcon = sv(<><rect x="3" y="4" width="14" height="12" rx="2" /><path d="M12.5 4v12" /></>, 17);
+export { PanelIcon };
+
+// 알림 제목·본문 (웹 알림·폰 알람 공통). kind: alarm | event | todo
+export const notifTitle = (x) => (x.kind === "event" ? "📅 일정" : x.kind === "todo" ? "✅ 할 일" : "⏰ 알람");
+export const notifBody = (x) =>
+  x.kind === "event" ? `${x.start ? x.start.slice(11, 16) + " " : ""}${x.label} (${x.remind_min}분 전 알림)`
+  : x.kind === "todo" ? `${(x.fire_at || "").slice(11, 16)} ${String(x.label || "").replace(/^할 일: /, "")} (마감)`
+  : `${(x.fire_at || "").slice(11, 16)} ${x.label}`;
 
 const WD = "일월화수목금토";          // 달력 칸 (일요일 먼저)
 const WD_MON = "월화수목금토일";      // 백엔드 days (0=월)
@@ -73,8 +84,8 @@ export function NativeAlarms({ bump, onOpen }) {
         const items = ((await r.json()).items || []).filter((x) => x.epoch * 1000 > now + 2000).slice(0, NATIVE_MAX);
         const list = items.map((x) => ({
           id: nid(`${x.kind}:${x.id}@${x.fire_at}`),
-          title: x.kind === "event" ? "📅 일정" : "⏰ 알람",
-          body: x.kind === "event" ? `${x.start ? x.start.slice(11, 16) + " " : ""}${x.label} (${x.remind_min}분 전 알림)` : `${(x.fire_at || "").slice(11, 16)} ${x.label}`,
+          title: notifTitle(x),
+          body: notifBody(x),
           schedule: { at: new Date(x.epoch * 1000), allowWhileIdle: true },
           channelId: "alarms",
           extra: { kind: x.kind, id: x.id },
@@ -172,11 +183,11 @@ export function AlarmRinger({ bump }) {
       store.set(FIRED, fired);
       setRing((r) => [...r, ...due.filter((x) => !r.some((y) => y.key === x.key))]);
       for (const x of due) {
-        const body = x.kind === "event" ? `${x.start ? x.start.slice(11, 16) + " " : ""}${x.label} (${x.remind_min}분 전 알림)` : `${(x.fire_at || "").slice(11, 16)} ${x.label}`;
+        const body = notifBody(x);
         try {
           if ("Notification" in window && Notification.permission === "granted") {
             // 서비스 워커(웹 푸시)가 있으면 같은 곳에서 같은 tag 로 띄움 → 푸시 알림과 하나로 합쳐짐 (페이지 알림 + 푸시 알림 두 번 뜨던 문제)
-            const title = x.kind === "event" ? "📅 일정" : "⏰ 알람", opt = { body, tag: x.key, renotify: false, data: { url: "/" } };
+            const title = notifTitle(x), opt = { body, tag: x.key, renotify: false, data: { url: "/" } };
             const reg = await navigator.serviceWorker?.getRegistration?.().catch(() => null);
             if (reg) reg.showNotification(title, opt); else new Notification(title, opt);
           }
@@ -205,6 +216,7 @@ export function AlarmRinger({ bump }) {
     setRing((r) => r.slice(1));
     if (x.kind === "alarm" && x.repeat === "none" && !x.snoozed) api("PATCH", `/api/alarms/${x.id}`, { enabled: false }).catch(() => {});
   };
+  const finish = () => { api("PATCH", `/api/todos/${x.id}`, { done: true }).catch(() => {}); done(); };
   const snooze = () => {
     store.set(SNOOZE, [...store.get(SNOOZE, []), { ...x, key: `${x.key}~${Date.now()}`, at: Date.now() + 5 * 60000, snoozed: true }]);
     done();
@@ -212,13 +224,15 @@ export function AlarmRinger({ bump }) {
   return (
     <div className="modal-back ring-back">
       <div className="modal ring">
-        <div className="ring-ico">{x.kind === "event" ? CalIcon : BellIcon}</div>
+        <div className="ring-ico">{x.kind === "event" ? CalIcon : x.kind === "todo" ? TodoIcon : BellIcon}</div>
         <div className="ring-time">{x.kind === "event" && x.start ? x.start.slice(11, 16) : (x.fire_at || "").slice(11, 16)}</div>
         <div className="ring-label">{x.label}</div>
         {x.kind === "event" && <div className="hint">{x.remind_min}분 뒤 시작하는 일정</div>}
+        {x.kind === "todo" && <div className="hint">할 일 마감 시각이에요</div>}
         {ring.length > 1 && <div className="hint">울리는 알람 {ring.length}개</div>}
         <div className="ring-btns">
           <button className="btn ghost" onClick={snooze}>5분 뒤 다시</button>
+          {x.kind === "todo" && <button className="btn ghost" onClick={finish}>완료</button>}
           <button className="btn" onClick={done}>끄기</button>
         </div>
       </div>
@@ -323,155 +337,240 @@ function PushToggle({ onErr }) {
   return <button className="btn ghost sm" onClick={turnOn} disabled={st === "busy"} title="탭을 닫아도 이 브라우저로 알람·일정 알림을 받습니다 (노트북이 켜져 있을 때)">이 브라우저로 알림 받기</button>;
 }
 
-// ── 캘린더·알람 창
-export function CalendarPanel({ onClose, bump }) {
+// ── 달력 (창·오른쪽 패널 공통). compact: 오른쪽 패널용 — 일정 추가 칸 없이 달력과 고른 날 일정만
+function MonthView({ bump, compact, onErr }) {
   const today = ymd(new Date());
-  const [tab, setTab] = useState("cal");
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [sel, setSel] = useState(today);
   const [events, setEvents] = useState([]);
-  const [alarms, setAlarms] = useState([]);
-  const [err, setErr] = useState("");
   const [ev, setEv] = useState({ title: "", time: "", remind: "" });
-  const [al, setAl] = useState({ time: "07:00", label: "", repeat: "none", days: [] });
-  const [perm, setPerm] = useState(() => ("Notification" in window ? Notification.permission : "unsupported"));
 
   const gridStart = new Date(month.getFullYear(), month.getMonth(), 1 - month.getDay());
   const cells = Array.from({ length: 42 }, (_, i) => new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i));
   const gs = ymd(cells[0]), ge = ymd(cells[41]);
-
-  const loadEvents = () => api("GET", `/api/events?start=${gs}&end=${ge}`).then((d) => setEvents(d.events)).catch((e) => setErr(e.message));
-  const loadAlarms = () => api("GET", "/api/alarms").then((d) => setAlarms(d.alarms)).catch((e) => setErr(e.message));
+  const loadEvents = () => api("GET", `/api/events?start=${gs}&end=${ge}`).then((d) => setEvents(d.events)).catch((e) => onErr(e.message));
   useEffect(() => { loadEvents(); }, [gs, ge, bump]);
-  useEffect(() => { loadAlarms(); }, [bump]);
+  const run = (p, after) => { onErr(""); p.then(after).catch((e) => onErr(e.message)); };
 
-  const run = (p, after) => { setErr(""); p.then(after).catch((e) => setErr(e.message)); };
   const byDay = {};
   for (const e of events) { const k = e.start.slice(0, 10); (byDay[k] = byDay[k] || []).push(e); }
   const dayList = byDay[sel] || [];
-
   function addEvent() {
     if (!ev.title.trim()) return;
     const body = { title: ev.title.trim(), start: ev.time ? `${sel}T${ev.time}` : sel, all_day: !ev.time, remind_min: ev.remind === "" || !ev.time ? null : Number(ev.remind) };
     run(api("POST", "/api/events", body), () => { setEv({ title: "", time: "", remind: "" }); loadEvents(); });
   }
+  return (
+    <div className={compact ? "cal-compact" : ""}>
+      <div className="cal-nav">
+        <button className="icon-btn" aria-label="이전 달" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>{Icon.sl}</button>
+        <span>{month.getFullYear()}년 {month.getMonth() + 1}월</span>
+        <button className="icon-btn" aria-label="다음 달" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>{Icon.sr}</button>
+        <button className="btn ghost sm" onClick={() => { const d = new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); setSel(today); }}>오늘</button>
+      </div>
+      <div className="cal-grid">
+        {[...WD].map((w, i) => <div key={w} className={"cal-wd" + (i === 0 ? " sun" : i === 6 ? " sat" : "")}>{w}</div>)}
+        {cells.map((d) => {
+          const k = ymd(d), n = (byDay[k] || []).length;
+          return (
+            <button key={k} onClick={() => setSel(k)}
+              className={"cal-cell" + (d.getMonth() !== month.getMonth() ? " out" : "") + (k === today ? " today" : "") + (k === sel ? " sel" : "") + (d.getDay() === 0 ? " sun" : d.getDay() === 6 ? " sat" : "")}>
+              <span className="cal-num">{d.getDate()}</span>
+              {n > 0 && <span className="cal-dots">{Array.from({ length: Math.min(n, 3) }, (_, j) => <i key={j} />)}</span>}
+            </button>
+          );
+        })}
+      </div>
+      {compact ? <h4 className="rp-h">{sel === today ? "오늘 " : ""}{kDate(sel)}</h4> : <h3>{kDate(sel)}</h3>}
+      <div className="mem-list">
+        {dayList.map((e) => (
+          <div key={e.id} className="mem cal-item">
+            <b>{e.all_day ? "종일" : e.start.slice(11, 16)}</b>
+            <span>{e.title}{e.remind_min != null && <small> · {e.remind_min}분 전 알림</small>}{e.note && !compact && <small> · {e.note}</small>}</span>
+            <button className="icon-btn" title="지우기" aria-label="일정 지우기" onClick={() => run(api("DELETE", `/api/events/${e.id}`), loadEvents)}>{Icon.x}</button>
+          </div>
+        ))}
+        {!dayList.length && <div className="hint">이 날 일정이 없습니다</div>}
+      </div>
+      {!compact && (
+        <div className="cal-form">
+          <input className="ins" placeholder="새 일정 제목" value={ev.title} onChange={(e) => setEv({ ...ev, title: e.target.value })}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) addEvent(); }} />
+          <div className="cal-form-row">
+            <input className="ins" type="time" value={ev.time} onChange={(e) => setEv({ ...ev, time: e.target.value })} title="비우면 하루 종일" />
+            <select className="ins" value={ev.remind} onChange={(e) => setEv({ ...ev, remind: e.target.value })} disabled={!ev.time}>
+              <option value="">알림 없음</option>
+              <option value="0">정각</option>
+              <option value="10">10분 전</option>
+              <option value="30">30분 전</option>
+              <option value="60">1시간 전</option>
+              <option value="1440">하루 전</option>
+            </select>
+            <button className="btn" onClick={addEvent} disabled={!ev.title.trim()}>추가</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── 할 일 (창·오른쪽 패널 공통)
+// 마감 글자: 오늘 18:00 · 내일 · 12월 3일(수). late: 지남 (시각 없는 마감은 그날이 지나야 지남)
+function dueInfo(due) {
+  if (!due) return null;
+  const now = new Date(), today = ymd(now);
+  const tm = new Date(now); tm.setDate(tm.getDate() + 1);
+  const day = due.slice(0, 10), time = due.length > 10 ? due.slice(11, 16) : "";
+  const label = (day === today ? "오늘" : day === ymd(tm) ? "내일" : kDate(day)) + (time ? " " + time : "");
+  const late = time ? new Date(due) < now : day < today;
+  return { label, late };
+}
+
+function TodoList({ bump, compact, onErr }) {
+  const [todos, setTodos] = useState([]);
+  const [f, setF] = useState({ title: "", date: "", time: "" });
+  const [showDone, setShowDone] = useState(false);
+  const load = () => api("GET", "/api/todos").then((d) => setTodos(d.todos)).catch((e) => onErr(e.message));
+  useEffect(() => { load(); }, [bump]);
+  const run = (p) => { onErr(""); p.then(load).catch((e) => onErr(e.message)); };
+
+  const open = todos.filter((t) => !t.done), done = todos.filter((t) => t.done);
+  function add() {
+    const title = f.title.trim();
+    if (!title) return;
+    const date = f.date || (f.time ? ymd(new Date()) : "");
+    const due = date ? (f.time ? `${date}T${f.time}` : date) : null;
+    run(api("POST", "/api/todos", { title, due }).then(() => setF({ title: "", date: "", time: "" })));
+  }
+  const item = (t) => {
+    const d = !t.done && dueInfo(t.due);
+    return (
+      <div key={t.id} className={"todo" + (t.done ? " done" : "")}>
+        <label className="todo-check" title={t.done ? "다시 할 일로" : "완료"}>
+          <input type="checkbox" checked={t.done} onChange={() => run(api("PATCH", `/api/todos/${t.id}`, { done: !t.done }))} />
+          <i aria-hidden="true">{sv(<path d="M5.5 10.5l3 3 6-6.5" />, 12, 2.2)}</i>
+        </label>
+        <span className="todo-text">
+          <span className="todo-title">{t.title}</span>
+          {d && <small className={"todo-due" + (d.late ? " late" : "")}>{d.label}{d.late ? " · 지남" : ""}{t.due.length > 10 && t.remind ? " 🔔" : ""}</small>}
+        </span>
+        <button className="icon-btn todo-del" title="지우기" aria-label="할 일 지우기" onClick={() => run(api("DELETE", `/api/todos/${t.id}`))}>{Icon.x}</button>
+      </div>
+    );
+  };
+  return (
+    <div className={"todos" + (compact ? " compact" : "")}>
+      <div className="cal-form todo-form">
+        <input className="ins" placeholder="할 일 추가" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} enterKeyHint="done"
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) add(); }} />
+        {(f.title || f.date || f.time || !compact) && (
+          <div className="cal-form-row">
+            <input className="ins" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} title="마감 날짜 (선택)" aria-label="마감 날짜" />
+            <input className="ins" type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} title="마감 시각 (선택 — 넣으면 그 시각에 알림)" aria-label="마감 시각" />
+            <button className="btn" onClick={add} disabled={!f.title.trim()}>추가</button>
+          </div>
+        )}
+      </div>
+      <div className="todo-list">
+        {open.map(item)}
+        {!open.length && <div className="hint">{done.length ? "다 끝냈어요 👏" : "할 일이 없습니다"}</div>}
+      </div>
+      {done.length > 0 && (
+        <>
+          <button className="todo-done-toggle" onClick={() => setShowDone(!showDone)} aria-expanded={showDone}>
+            <span className={"chev" + (showDone ? " open" : "")}>{Icon.sr}</span>완료 {done.length}개
+          </button>
+          {showDone && <div className="todo-list">{done.map(item)}</div>}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ── 알람 목록 + 새 알람 (창 안)
+function AlarmTab({ bump, onErr }) {
+  const today = ymd(new Date());
+  const [alarms, setAlarms] = useState([]);
+  const [al, setAl] = useState({ time: "07:00", label: "", repeat: "none", days: [] });
+  const loadAlarms = () => api("GET", "/api/alarms").then((d) => setAlarms(d.alarms)).catch((e) => onErr(e.message));
+  useEffect(() => { loadAlarms(); }, [bump]);
+  const run = (p, after) => { onErr(""); p.then(after).catch((e) => onErr(e.message)); };
   function addAlarm() {
     if (!al.time) return;
     const now = new Date();
     let day = today;
     if (al.repeat === "none" && al.time <= hm(now)) { const t = new Date(now); t.setDate(t.getDate() + 1); day = ymd(t); } // 지난 시각이면 내일
-    if (al.repeat === "weekly" && !al.days.length) { setErr("요일을 하나 이상 고르세요"); return; }
+    if (al.repeat === "weekly" && !al.days.length) { onErr("요일을 하나 이상 고르세요"); return; }
     run(api("POST", "/api/alarms", { time: `${day}T${al.time}`, label: al.label.trim(), repeat: al.repeat, days: al.days, enabled: true }),
       () => { setAl({ ...al, label: "" }); loadAlarms(); });
   }
-  const askPerm = () => Notification.requestPermission().then(setPerm);
+  return (
+    <>
+      <div className="mem-list" style={{ marginTop: 12 }}>
+        {alarms.map((a) => (
+          <div key={a.id} className={"mem cal-item alarm" + (a.enabled ? "" : " off")}>
+            <b className="al-time">{a.time.slice(11, 16)}</b>
+            <span>{a.label || "알람"}<small> · {a.repeat === "none" ? kDate(a.time) : repText(a)}</small></span>
+            <label className="switch" title={a.enabled ? "끄기" : "켜기"}>
+              <input type="checkbox" checked={a.enabled} onChange={() => run(api("PATCH", `/api/alarms/${a.id}`, { enabled: !a.enabled }), loadAlarms)} />
+              <i />
+            </label>
+            <button className="icon-btn" title="지우기" onClick={() => run(api("DELETE", `/api/alarms/${a.id}`), loadAlarms)}>{Icon.x}</button>
+          </div>
+        ))}
+        {!alarms.length && <div className="hint">맞춰 둔 알람이 없습니다</div>}
+      </div>
+      <h3>새 알람</h3>
+      <div className="cal-form">
+        <div className="cal-form-row">
+          <input className="ins" type="time" value={al.time} onChange={(e) => setAl({ ...al, time: e.target.value })} />
+          <input className="ins" placeholder="이름 (선택)" value={al.label} onChange={(e) => setAl({ ...al, label: e.target.value })} />
+        </div>
+        <div className="cal-form-row">
+          <select className="ins" value={al.repeat} onChange={(e) => setAl({ ...al, repeat: e.target.value })}>
+            <option value="none">한 번</option>
+            <option value="daily">매일</option>
+            <option value="weekdays">평일</option>
+            <option value="weekly">요일 선택</option>
+          </select>
+          <button className="btn" onClick={addAlarm}>추가</button>
+        </div>
+        {al.repeat === "weekly" && (
+          <div className="cal-days">
+            {[...WD_MON].map((w, i) => (
+              <button key={w} className={al.days.includes(i) ? "on" : ""}
+                onClick={() => setAl({ ...al, days: al.days.includes(i) ? al.days.filter((x) => x !== i) : [...al.days, i].sort() })}>{w}</button>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
 
+// ── 캘린더·할 일·알람 창 (tab: cal | todo | alarm)
+export function CalendarPanel({ onClose, bump, tab: tab0 = "cal" }) {
+  const [tab, setTab] = useState(["cal", "todo", "alarm"].includes(tab0) ? tab0 : "cal");
+  const [err, setErr] = useState("");
+  const [perm, setPerm] = useState(() => ("Notification" in window ? Notification.permission : "unsupported"));
+  const askPerm = () => Notification.requestPermission().then(setPerm);
   return (
     <div className="modal-back" onClick={onClose}>
       <div className="modal cal-panel" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div className="cal-tabs">
             <button className={tab === "cal" ? "on" : ""} onClick={() => setTab("cal")}>{CalIcon}캘린더</button>
+            <button className={tab === "todo" ? "on" : ""} onClick={() => setTab("todo")}>{TodoIcon}할 일</button>
             <button className={tab === "alarm" ? "on" : ""} onClick={() => setTab("alarm")}>{BellIcon}알람</button>
           </div>
           <button className="icon-btn" onClick={onClose} title="닫기">{Icon.x}</button>
         </div>
-
-        {tab === "cal" ? (
-          <>
-            <div className="cal-nav">
-              <button className="icon-btn" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>{Icon.sl}</button>
-              <span>{month.getFullYear()}년 {month.getMonth() + 1}월</span>
-              <button className="icon-btn" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>{Icon.sr}</button>
-              <button className="btn ghost sm" onClick={() => { const d = new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); setSel(today); }}>오늘</button>
-            </div>
-            <div className="cal-grid">
-              {[...WD].map((w, i) => <div key={w} className={"cal-wd" + (i === 0 ? " sun" : i === 6 ? " sat" : "")}>{w}</div>)}
-              {cells.map((d) => {
-                const k = ymd(d), n = (byDay[k] || []).length;
-                return (
-                  <button key={k} onClick={() => setSel(k)}
-                    className={"cal-cell" + (d.getMonth() !== month.getMonth() ? " out" : "") + (k === today ? " today" : "") + (k === sel ? " sel" : "") + (d.getDay() === 0 ? " sun" : d.getDay() === 6 ? " sat" : "")}>
-                    <span className="cal-num">{d.getDate()}</span>
-                    {n > 0 && <span className="cal-dots">{Array.from({ length: Math.min(n, 3) }, (_, j) => <i key={j} />)}</span>}
-                  </button>
-                );
-              })}
-            </div>
-            <h3>{kDate(sel)}</h3>
-            <div className="mem-list">
-              {dayList.map((e) => (
-                <div key={e.id} className="mem cal-item">
-                  <b>{e.all_day ? "하루 종일" : e.start.slice(11, 16)}</b>
-                  <span>{e.title}{e.remind_min != null && <small> · {e.remind_min}분 전 알림</small>}{e.note && <small> · {e.note}</small>}</span>
-                  <button className="icon-btn" title="지우기" onClick={() => run(api("DELETE", `/api/events/${e.id}`), loadEvents)}>{Icon.x}</button>
-                </div>
-              ))}
-              {!dayList.length && <div className="hint">이 날 일정이 없습니다</div>}
-            </div>
-            <div className="cal-form">
-              <input className="ins" placeholder="새 일정 제목" value={ev.title} onChange={(e) => setEv({ ...ev, title: e.target.value })}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) addEvent(); }} />
-              <div className="cal-form-row">
-                <input className="ins" type="time" value={ev.time} onChange={(e) => setEv({ ...ev, time: e.target.value })} title="비우면 하루 종일" />
-                <select className="ins" value={ev.remind} onChange={(e) => setEv({ ...ev, remind: e.target.value })} disabled={!ev.time}>
-                  <option value="">알림 없음</option>
-                  <option value="0">정각</option>
-                  <option value="10">10분 전</option>
-                  <option value="30">30분 전</option>
-                  <option value="60">1시간 전</option>
-                  <option value="1440">하루 전</option>
-                </select>
-                <button className="btn" onClick={addEvent} disabled={!ev.title.trim()}>추가</button>
-              </div>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="mem-list" style={{ marginTop: 12 }}>
-              {alarms.map((a) => (
-                <div key={a.id} className={"mem cal-item alarm" + (a.enabled ? "" : " off")}>
-                  <b className="al-time">{a.time.slice(11, 16)}</b>
-                  <span>{a.label || "알람"}<small> · {a.repeat === "none" ? kDate(a.time) : repText(a)}</small></span>
-                  <label className="switch" title={a.enabled ? "끄기" : "켜기"}>
-                    <input type="checkbox" checked={a.enabled} onChange={() => run(api("PATCH", `/api/alarms/${a.id}`, { enabled: !a.enabled }), loadAlarms)} />
-                    <i />
-                  </label>
-                  <button className="icon-btn" title="지우기" onClick={() => run(api("DELETE", `/api/alarms/${a.id}`), loadAlarms)}>{Icon.x}</button>
-                </div>
-              ))}
-              {!alarms.length && <div className="hint">맞춰 둔 알람이 없습니다</div>}
-            </div>
-            <h3>새 알람</h3>
-            <div className="cal-form">
-              <div className="cal-form-row">
-                <input className="ins" type="time" value={al.time} onChange={(e) => setAl({ ...al, time: e.target.value })} />
-                <input className="ins" placeholder="이름 (선택)" value={al.label} onChange={(e) => setAl({ ...al, label: e.target.value })} />
-              </div>
-              <div className="cal-form-row">
-                <select className="ins" value={al.repeat} onChange={(e) => setAl({ ...al, repeat: e.target.value })}>
-                  <option value="none">한 번</option>
-                  <option value="daily">매일</option>
-                  <option value="weekdays">평일</option>
-                  <option value="weekly">요일 선택</option>
-                </select>
-                <button className="btn" onClick={addAlarm}>추가</button>
-              </div>
-              {al.repeat === "weekly" && (
-                <div className="cal-days">
-                  {[...WD_MON].map((w, i) => (
-                    <button key={w} className={al.days.includes(i) ? "on" : ""}
-                      onClick={() => setAl({ ...al, days: al.days.includes(i) ? al.days.filter((x) => x !== i) : [...al.days, i].sort() })}>{w}</button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </>
-        )}
-
+        {tab === "cal" && <MonthView bump={bump} onErr={setErr} />}
+        {tab === "todo" && <div style={{ marginTop: 12 }}><TodoList bump={bump} onErr={setErr} /></div>}
+        {tab === "alarm" && <AlarmTab bump={bump} onErr={setErr} />}
         {err && <div className="err" style={{ marginTop: 10 }}>{err}</div>}
         <div className="modal-row bottom">
-          <p className="hint">{capNative() ? "앱이 폰 알람으로 예약합니다 (7일 앞까지, 앱을 열 때마다 갱신)." : `알람·일정 알림은 이 화면(웹)이 열려 있을 때 울립니다.${pushOK() ? " 탭을 닫아도 받으려면 \"이 브라우저로 알림 받기\"." : perm === "granted" ? " 브라우저 알림 켜짐." : ""}`}</p>
+          <p className="hint">{capNative() ? "앱이 폰 알람으로 예약합니다 (7일 앞까지, 앱을 열 때마다 갱신)." : `알람·일정 알림·할 일 마감은 이 화면(웹)이 열려 있을 때 울립니다.${pushOK() ? " 탭을 닫아도 받으려면 \"이 브라우저로 알림 받기\"." : perm === "granted" ? " 브라우저 알림 켜짐." : ""}`}</p>
           <span className="cal-foot-btns">
             <button className="btn ghost sm" onClick={beep} title="소리가 나는지 확인 (휴대폰은 한 번 눌러 둬야 소리가 납니다)">소리 시험</button>
             {perm === "default" && !capNative() && !pushOK() && <button className="btn ghost sm" onClick={askPerm}>알림 허용</button>}
@@ -480,5 +579,26 @@ export function CalendarPanel({ onClose, bump }) {
         </div>
       </div>
     </div>
+  );
+}
+
+// ── 오른쪽 상시 패널: 작은 달력(고른 날 일정) + 할 일. onOpen(tab): 큰 창 열기, onClose: 접기(중간 폭)·시트 닫기(휴대폰)
+export function SidePanel({ bump, onOpen, onClose }) {
+  const [err, setErr] = useState("");
+  return (
+    <aside className="rpanel" aria-label="캘린더와 할 일">
+      <div className="rp-head">
+        <span className="rp-title">캘린더 · 할 일</span>
+        <button className="icon-btn" onClick={() => onOpen("alarm")} title="알람" aria-label="알람 열기">{BellIcon}</button>
+        <button className="icon-btn" onClick={() => onOpen("cal")} title="크게 보기 · 일정 추가" aria-label="크게 보기">{ExpandIcon}</button>
+        <button className="icon-btn rp-close" onClick={onClose} title="닫기" aria-label="패널 닫기">{Icon.x}</button>
+      </div>
+      <div className="rp-body">
+        <MonthView bump={bump} compact onErr={setErr} />
+        <h4 className="rp-h rp-todo-h">{TodoIcon}할 일</h4>
+        <TodoList bump={bump} compact onErr={setErr} />
+        {err && <div className="err left">{err}</div>}
+      </div>
+    </aside>
   );
 }

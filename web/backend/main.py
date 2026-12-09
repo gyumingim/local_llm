@@ -7,6 +7,7 @@
 # - /api/memory : 에이전트가 remember() 로 저장한 기억 보기·지우기
 # - /api/stop/{run_id} : 실행 중인 에이전트 중단
 # - /api/events, /api/alarms (GET·POST·PATCH·DELETE), /api/alarms/upcoming?hours=48 : 일정·알람 (data/calendar.json)
+# - /api/todos (GET?status=all|open|done · POST · PATCH · DELETE) : 할 일 (같은 파일)
 # - /api/auth/* : 구글 로그인 (auth.py — GOOGLE_CLIENT_ID 가 있을 때만 켜짐, 켜지면 다른 /api/* 는 로그인 필요)
 # - /api/push/* : 웹 푸시 구독 + 20초마다 알람·일정 알림 보내기 (push.py)
 # 실행: cd web/backend && uvicorn main:app --port 8010
@@ -313,6 +314,41 @@ def alarms_patch(aid: str, a: AlarmIn):
 def alarms_delete(aid: str):
     if not _cal_call(calendar_store.delete_alarm, aid):
         raise HTTPException(404, "없는 알람")
+    return {"ok": True}
+
+
+class TodoIn(BaseModel):
+    title: str | None = None
+    done: bool | None = None
+    due: str | None = None  # "YYYY-MM-DDTHH:MM" | "YYYY-MM-DD" | "" (지움)
+    remind: bool | None = None
+    note: str | None = None
+
+
+@app.get("/api/todos")
+def todos_list(status: str = "all"):
+    return {"todos": _cal_call(calendar_store.list_todos, status if status in ("all", "open", "done") else "all")}
+
+
+@app.post("/api/todos")
+def todos_add(t: TodoIn):
+    if not (t.title or "").strip():
+        raise HTTPException(400, "title 이 필요함")
+    return _cal_call(calendar_store.add_todo, **t.model_dump(exclude_none=True))
+
+
+@app.patch("/api/todos/{tid}")
+def todos_patch(tid: str, t: TodoIn):
+    out = _cal_call(calendar_store.update_todo, tid, **t.model_dump(exclude_unset=True))
+    if out is None:
+        raise HTTPException(404, "없는 할 일")
+    return out
+
+
+@app.delete("/api/todos/{tid}")
+def todos_delete(tid: str):
+    if not _cal_call(calendar_store.delete_todo, tid):
+        raise HTTPException(404, "없는 할 일")
     return {"ok": True}
 
 
