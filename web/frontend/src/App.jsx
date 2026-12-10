@@ -16,6 +16,7 @@ const STYLES = {
   formal: { label: "격식체", text: "보고서처럼 격식 있는 문체(-습니다)로, 제목과 목록을 써서 정리하라." },
 };
 const LONG_PASTE = 2000; // 이보다 긴 붙여넣기는 첨부 파일로
+const TOUCH = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches; // 폰: 엔터=줄바꿈, 전송은 버튼
 const Speech = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
 
 function Elapsed({ start, end }) {
@@ -567,7 +568,7 @@ export default function App({ account }) {
             const text = e.clipboardData.getData("text");
             if (text.length > LONG_PASTE) { e.preventDefault(); addPastedText(text); } // 긴 글은 첨부로
           }}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+          onKeyDown={(e) => { if (e.key === "Enter" && !TOUCH && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
         />
         <div className="composer-row">
           <button className="icon-btn round" title="파일·이미지 첨부 (PDF, 한글, Word, 엑셀, 파워포인트, 텍스트 …)" onClick={() => fileRef.current?.click()} disabled={busy}>{Icon.clip}</button>
@@ -698,7 +699,7 @@ export default function App({ account }) {
                       {edit?.i === i ? (
                         <div className="edit-box">
                           <textarea value={edit.text} autoFocus rows={3} onChange={(e) => setEdit({ i, text: e.target.value })}
-                            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); saveEdit(); } if (e.key === "Escape") setEdit(null); }} />
+                            onKeyDown={(e) => { if (e.key === "Enter" && !TOUCH && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); saveEdit(); } if (e.key === "Escape") setEdit(null); }} />
                           <div className="edit-row">
                             <button className="btn ghost" onClick={() => setEdit(null)}>취소</button>
                             <button className="btn" onClick={saveEdit}>보내기</button>
