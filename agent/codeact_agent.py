@@ -881,6 +881,8 @@ def _cal_when(raw, task, kind, now):
                 pick = dt  # 다른 날 알람은 모델 값 그대로 (오후로 뒤집지 않음)
         else:
             pref = (am if h >= 7 else pm) if not mins else dt  # 분까지 말했으면 모델 값 존중
+            if mins and 1 <= dt.hour <= 6:  # v10: '3시반 회의' 에 모델이 03:30 — 분 없는 '3시' 와 같은 오후 규칙 (새벽·오전·아침 말이 있으면 여기 안 옴)
+                pref = dt.replace(hour=dt.hour + 12)
             if dt.date() == now.date():
                 other = pm if pref.hour < 12 else am
                 pick = pref if pref > now else (other if other > now else pref)
@@ -950,7 +952,7 @@ _CAL_TOOLS = ("add_event", "list_events", "delete_event", "set_alarm", "list_ala
 _WHEN_WORDS = re.compile(r"\d|오늘|내일|모레|글피|요일|이번|다음|주말|월말|까지|마감|아침|저녁|오전|오후|밤|점심|새벽|낮|정오|자정|뒤|후에")
 _ALL_WORDS = re.compile(r"전부|모두|다\s*(지워|삭제|끝|완료|했|체크)|싹|all", re.I)
 # '치과 예약 일정 취소해줘' 에 모델이 list_events 를 부르던 것 — 지우라는 명령 + 일정 말이면 제목으로 찾아 하나일 때만 지움
-_EV_DEL_VERB = re.compile(r"(취소|삭제)\s*(해|시켜|하자|할래|부탁)|지워|지우자|없애|빼\s*(줘|버려)")
+_EV_DEL_VERB = re.compile(r"(취소|삭제)\s*(해|시켜|하자|할래|부탁)|지워|지우자|없애|빼\s*(줘|버려)|빼(?=\s|$|[.!~])|없어졌")  # v10: 없어졌어·'일정에서 빼'
 _EV_NOUN = re.compile(r"일정|약속|예약|미팅|회의|캘린더")
 _EV_DEL_ASK = re.compile(r"법|방법|어떻게|어떡|할\s*수\s*있|되나|될까|도\s*(돼|되)|가능|\?")
 _EV_GENERIC = {"일정", "약속", "예약", "미팅", "회의", "캘린더"}
@@ -965,6 +967,14 @@ def _event_delete_redirect(task, now):
     hit = [e for e in evs if e.get("title") and ns(e["title"]) in ns(task)]
     if not hit:
         hit = [e for e in evs if any(len(w) >= 2 and w not in _EV_GENERIC and w in task for w in str(e.get("title") or "").split())]
+    if not hit:
+        # v10: '오늘 회의 없어졌어' — 일반어('회의')라도 날짜 말(오늘·낼·요일·N일)로 그 날 일정을 좁혀 제목에 그 낱말이 든 것이 꼭 하나면
+        day = _say_day(task, now)
+        if day:
+            hit = [e for e in evs if e["start"][:10] == str(day)
+                   and any(len(w) >= 2 and w in task for w in str(e.get("title") or "").split())]
+            if len(hit) != 1:
+                hit = []
     if not hit:
         return None
     if len(hit) == 1:
@@ -1139,6 +1149,53 @@ def _led_month(args, task, now):
     return t.strftime("%Y-%m")
 
 
+_LED_DAY_WORDS = re.compile(r"(?:다다음\s*주|이번\s*주|다음\s*주|담주|지난\s*주|저번\s*주)?\s*[월화수목금토일](?:요일|욜)(?:\s*에|날)?|(?<!\d)\d{1,2}\s*일\s*(?:에|날)?(?!\s*(?:전|뒤|후|간|동안))")
+
+
+def _led_weekday_day(task, now):
+    """가계부 날짜 (v10): '지난주 금요일' → 그 날, 앞말 없는 'X요일' → 오늘이거나 지난 그 요일, '8일에' → 이번 달 8일 (앞이면 지난달). 없으면 None"""
+    t = now.date()
+    d = _weekday_day(task, now)
+    if d is not None:
+        if d > t and not re.search(r"다음\s*주|담주|다다음|이번\s*주", task):
+            d -= _td(days=7)  # 쓴 돈은 지난 날 — 앞말 없는 '금요일' 은 지난 금요일
+        return d if d <= t else None
+    m = re.findall(r"(?<![\d월])(\d{1,2})\s*일(?!\s*(?:전|뒤|후|간|동안|치))", task)
+    if len(m) == 1 and 1 <= int(m[0]) <= 31:
+        try:
+            d = t.replace(day=int(m[0]))
+            if d > t:
+                last = t.replace(day=1) - _td(days=1)
+                d = last.replace(day=int(m[0]))
+            return d
+        except ValueError:
+            return None
+    return None
+
+
+# 6. 의도 안전장치 (v10): 금액만 있는 짧은 소비 말 ('다이소 4800', '지난주 금요일 영화 15000') 을 모델이 검색·조회로 보낼 때
+_EXP_ASK = re.compile(r"\?|뭐|무엇|뭔|어디|어떻게|알려|검색|찾아|얼마|언제|누구|왜|가격|시세|환율|주가|몇|추천|비교|후기|있어|있나|이야|인가|일까|"
+                      r"넘어|넘었|맞아|맞지|보여|내역|목록|합계|요약|정리|썼지|썼더라|했지|뉴스|날씨|지워|지우|삭제|취소|빼|없애|수정|바꿔|고쳐")
+
+
+def _expense_statement(task, max_words=5):
+    """질문·검색·지우기 말 없이 (한글 낱말 + 금액) 만 있는 짧은 말이면 True. 숫자만 있으면 1000 이상·10 의 배수·연도(1900~2100) 아님"""
+    t = (task or "").strip()
+    if len(t.split()) > max_words or _EXP_ASK.search(t) or not re.search(r"[가-힣]{2}", t):
+        return False
+    amt, span = _led.find_amount(t)
+    if not amt:
+        return False
+    if not re.search(r"[원만천백억]", t[span[0]:span[1]]) and (amt < 1000 or amt % 10 or 1900 <= amt <= 2100):
+        return False
+    return True
+
+
+# 6b. '알람 1시간 반 뒤에' 에 모델이 도구 없이 이름을 되물을 때 — 지금부터의 시간이 분명하면 이름 없이 맞춤
+_REL_ALARM = re.compile(r"\d+\s*(?:초|분|시간)(?:\s*\d+\s*분)?(?:\s*반)?\s*(?:뒤|후|있다|지나)")
+_REL_ALARM_NO = re.compile(r"법|방법|어떻게|\?|몇\s*시|끄|꺼|취소|삭제|지워|없애|목록|있어|됐|뭐|날씨|어때|어떨|결과|뉴스")
+
+
 def _ledger_tool(name, args, task, now):
     """가계부 도구 실행 → 답 문장 (코드 틀, 모델 다시 안 부름)"""
     today = now.date()
@@ -1159,7 +1216,9 @@ def _ledger_tool(name, args, task, now):
         cats = _led.INCOME_CATS if typ == "income" else _led.EXPENSE_CATS
         guess = _led.guess_category(memo + " " + task, typ)
         cat = guess if guess not in ("기타", "기타수입") else (args.get("category") if args.get("category") in cats else guess)
-        day = _led.parse_day(task, today)
+        day = _led.parse_day(task, today) or _led_weekday_day(task, now)
+        if day is not None:  # v10: 요일·N일 말은 메모에서 뺌 ('지난주 금요일 영화' → '영화')
+            memo = re.sub(r"\s+", " ", _LED_DAY_WORDS.sub(" ", memo)).strip() or memo
         if day is None and args.get("date") and re.search(r"어제|그제|그저께|일\s*전|\d+\s*일|\d+/\d+", task):
             try:
                 d = _cal.parse_dt(args["date"]).date()
@@ -1327,7 +1386,8 @@ def _cal_tool(name, args, task):
         raw = str(args.get("start") or "").strip()
         dt, note = _cal_when(raw, task, "event", now)
         all_day = len(raw) == 10
-        if not all_day and (dt.hour, dt.minute) in ((9, 0), (0, 0)) and not _TIME_EXPR.search(task):
+        if not all_day and ((dt.hour, dt.minute) in ((9, 0), (0, 0)) or abs(dt.hour * 60 + dt.minute - now.hour * 60 - now.minute) <= 1) \
+                and not _TIME_EXPR.search(task):  # v10: 지금 시각(예: 09:30)을 넣은 것도 지어낸 시각 ('토욜 동창회')
             # v9: '일욜 결혼식' 처럼 시각을 안 말했는데 모델이 09:00·00:00 을 넣으면 종일 일정으로
             all_day, note = True, ""
             dt = dt.replace(hour=0, minute=0)
@@ -1403,9 +1463,11 @@ def _cal_tool(name, args, task):
             mins = 0
         # "3초 뒤", "1시간 30분 후" — 상대 시간은 모델 값 대신 사용자 글에서 코드가 직접 셈 (초를 분으로 넣던 문제)
         secs = 0
-        if re.search(r"(초|분|시간)\s*(뒤|후|있다|지나)", task):
+        if re.search(r"(초|분|시간)(\s*반)?\s*(뒤|후|있다|지나)", task):
             for n, u in re.findall(r"(\d+)\s*(초|분|시간)", task):
                 secs += int(n) * {"초": 1, "분": 60, "시간": 3600}[u]
+            if re.search(r"\d\s*시간\s*반", task):  # v10: '1시간 반 뒤' = 90분
+                secs += 1800
         if 0 < secs <= 7 * 24 * 3600:
             dt = _dtm.now().replace(microsecond=0) + _td(seconds=secs)
         elif 0 < mins <= 7 * 24 * 60 and not args.get("time"):
@@ -1597,6 +1659,9 @@ def _fast_path(task, ctx):
         _debug(f"tool call 실패: {e}")
         return None
     _debug(f"tool call {_t.time() - t0:.1f}s calls={calls}")
+    if not calls and re.search(r"알람|깨워|알려\s*줘", task) and _REL_ALARM.search(task) and not _REL_ALARM_NO.search(task):
+        _debug("v10: 상대 시간 알람인데 바로 답 → set_alarm (이름 없이)")
+        calls = [{"function": {"name": "set_alarm", "arguments": {}}}]
     if not calls:
         ans = re.sub(r"(?is)^\s*thought:\s*", "", content).strip()
         if not ans or "```" in ans:
@@ -1611,6 +1676,9 @@ def _fast_path(task, ctx):
             args = json.loads(args)
         except Exception:
             args = {}
+    if name in ("web_search", "list_expenses", "ledger_summary") and _expense_statement(task):
+        _debug(f"v10: 금액만 있는 짧은 소비 말인데 {name} → add_expense")
+        name, args = "add_expense", {}
     if name in _CAL_TOOLS:
         # 일정·알람: 코드가 저장하고 답 문장도 바로 만듦 (두 번째 모델 호출 없음). 값이 이상하면 단계 루프로
         if not isinstance(args, dict):

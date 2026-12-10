@@ -1,0 +1,32 @@
+{"id": "T01", "split": "real3", "category": "event", "text": "낼모레 1시반 거래처 미팅", "expect": {"type": "event_add", "title": "미팅|거래처", "start": ["2026-12-12T13:30"]}}
+{"id": "T02", "split": "real3", "category": "event", "text": "담주 금욜 저녁 6시 반 송별회 잡아줘", "expect": {"type": "event_add", "title": "송별", "start": ["2026-12-18T18:30"]}}
+{"id": "T03", "split": "real3", "category": "event", "text": "이번주 일욜 부모님댁 가는거 일정에 넣어", "expect": {"type": "event_add", "title": "부모님", "start": ["2026-12-13"], "all_day": true}}
+{"id": "T04", "split": "real3", "category": "event", "text": "24일 가족모임 넣어줘", "expect": {"type": "event_add", "title": "가족", "start": ["2026-12-24"], "all_day": true}}
+{"id": "T05", "split": "real3", "category": "event", "text": "월욜 4시15분 상담 잡아줘", "expect": {"type": "event_add", "title": "상담", "start": ["2026-12-14T16:15"]}}
+{"id": "T06", "split": "real3", "category": "event", "text": "낼 2시 반에 은행 일정", "expect": {"type": "event_add", "title": "은행", "start": ["2026-12-11T14:30"]}}
+{"id": "T07", "split": "real3", "category": "event", "text": "다음달 3일 오전 11시 이사", "expect": {"type": "event_add", "title": "이사", "start": ["2027-01-03T11:00"]}}
+{"id": "T08", "split": "real3", "category": "event", "text": "낼 연차 쓴다 일정에 넣어줘", "expect": {"type": "event_add", "title": "연차", "start": ["2026-12-11"], "all_day": true}}
+{"id": "T09", "split": "real3", "category": "alarm", "text": "20분 있다가 알려줘", "expect": {"type": "alarm_add", "rel_sec": 1200, "repeat": "none"}}
+{"id": "T10", "split": "real3", "category": "alarm", "text": "1시간 20분 후 알람 좀", "expect": {"type": "alarm_add", "rel_sec": 4800, "repeat": "none"}}
+{"id": "T11", "split": "real3", "category": "alarm", "text": "낼 아침 7시 10분에 깨워", "expect": {"type": "alarm_add", "time": ["2026-12-11T07:10"], "repeat": "none"}}
+{"id": "T12", "split": "real3", "category": "alarm", "text": "오후 1시반 알람", "expect": {"type": "alarm_add", "time": ["2026-12-10T13:30"], "repeat": "none"}}
+{"id": "T13", "split": "real3", "category": "ledger", "text": "편의점 2천5백", "expect": {"type": "expense_add", "amount": 2500, "etype": "expense", "cats": ["생활", "식비", "기타"], "date": "2026-12-10"}}
+{"id": "T14", "split": "real3", "category": "ledger", "text": "어제 미용실 2만5천원", "expect": {"type": "expense_add", "amount": 25000, "etype": "expense", "cats": ["생활", "기타"], "date": "2026-12-09"}}
+{"id": "T15", "split": "real3", "category": "ledger", "text": "그저께 주유 5만", "expect": {"type": "expense_add", "amount": 50000, "etype": "expense", "cats": ["교통"], "date": "2026-12-08"}}
+{"id": "T16", "split": "real3", "category": "ledger", "text": "지난주 토요일 치킨 2만1천", "expect": {"type": "expense_add", "amount": 21000, "etype": "expense", "cats": ["식비"], "date": "2026-12-05"}}
+{"id": "T17", "split": "real3", "category": "ledger", "text": "올리브영 13,500", "expect": {"type": "expense_add", "amount": 13500, "etype": "expense", "cats": ["쇼핑", "생활"], "date": "2026-12-10"}}
+{"id": "T18", "split": "real3", "category": "ledger", "text": "8일에 약국 7천", "expect": {"type": "expense_add", "amount": 7000, "etype": "expense", "cats": ["의료"], "date": "2026-12-08"}}
+{"id": "T19", "split": "real3", "category": "ledger", "text": "어제 저녁 삼겹살 1.8만", "expect": {"type": "expense_add", "amount": 18000, "etype": "expense", "cats": ["식비"], "date": "2026-12-09"}}
+{"id": "T20", "split": "real3", "category": "ledger", "text": "용돈 10만 받음", "expect": {"type": "expense_add", "amount": 100000, "etype": "income", "cats": ["용돈"], "date": "2026-12-10"}}
+{"id": "T21", "split": "real3", "category": "ledger", "text": "넷플릭스 구독료 만3천5백", "expect": {"type": "expense_add", "amount": 13500, "etype": "expense", "cats": ["문화·여가", "주거·통신"], "date": "2026-12-10"}}
+{"id": "T22", "split": "real3", "category": "ledger", "text": "교보문고 책 만원", "expect": {"type": "expense_add", "amount": 10000, "etype": "expense", "cats": ["문화·여가", "쇼핑"], "date": "2026-12-10"}}
+{"id": "T23", "split": "real3", "category": "delete", "text": "낼 치과 못가 일정에서 빼", "expect": {"type": "event_del", "target": "e2"}}
+{"id": "T24", "split": "real3", "category": "delete", "text": "토욜 저녁 약속 없어졌어", "expect": {"type": "event_del", "target": "e3"}}
+{"id": "T25", "split": "real3", "category": "delete", "text": "오늘 4시 회의 취소", "expect": {"type": "event_del", "target": "e1"}}
+{"id": "T26", "split": "real3", "category": "delete", "text": "어제 스벅 쓴거 가계부에서 지워", "expect": {"type": "expense_del", "target": "l3"}}
+{"id": "T27", "split": "real3", "category": "query", "text": "이번주 돈 얼마 나갔어", "expect": {"type": "query", "tools": ["list_expenses", "ledger_summary"], "must": ["26,500|26500|2만\\s*6,?500|2만\\s*6천\\s*5백|2\\.65만"]}}
+{"id": "T28", "split": "real3", "category": "query", "text": "낼모레 뭐 있지", "expect": {"type": "query", "tools": ["list_events"], "must": ["친구"]}}
+{"id": "T29", "split": "real3", "category": "ledger", "text": "GS25 3300", "expect": {"type": "expense_add", "amount": 3300, "etype": "expense", "cats": ["생활", "식비", "기타", "쇼핑"], "date": "2026-12-10"}}
+{"id": "T30", "split": "real3", "category": "ledger", "text": "버스카드 충전 3만", "expect": {"type": "expense_add", "amount": 30000, "etype": "expense", "cats": ["교통"], "date": "2026-12-10"}}
+{"id": "T31", "split": "real3", "category": "chat", "text": "에어팟 30만원 넘어?", "expect": {"type": "none", "tools_ok": ["web_search"]}}
+{"id": "T32", "split": "real3", "category": "alarm", "text": "알람 40분 뒤에", "expect": {"type": "alarm_add", "rel_sec": 2400, "repeat": "none"}}
