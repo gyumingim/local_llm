@@ -898,6 +898,27 @@ _CAL_TOOLS = ("add_event", "list_events", "delete_event", "set_alarm", "list_ala
 # 사용자 글에 날짜·시각 말이 하나도 없으면 모델이 지어낸 마감은 버림
 _WHEN_WORDS = re.compile(r"\d|오늘|내일|모레|글피|요일|이번|다음|주말|월말|까지|마감|아침|저녁|오전|오후|밤|점심|새벽|낮|정오|자정|뒤|후에")
 _ALL_WORDS = re.compile(r"전부|모두|다\s*(지워|삭제|끝|완료|했|체크)|싹|all", re.I)
+# '치과 예약 일정 취소해줘' 에 모델이 list_events 를 부르던 것 — 지우라는 명령 + 일정 말이면 제목으로 찾아 하나일 때만 지움
+_EV_DEL_VERB = re.compile(r"(취소|삭제)\s*(해|시켜|하자|할래|부탁)|지워|지우자|없애|빼\s*(줘|버려)")
+_EV_NOUN = re.compile(r"일정|약속|예약|미팅|회의|캘린더")
+_EV_DEL_ASK = re.compile(r"법|방법|어떻게|어떡|할\s*수\s*있|되나|될까|도\s*(돼|되)|가능|\?")
+_EV_GENERIC = {"일정", "약속", "예약", "미팅", "회의", "캘린더"}
+
+
+def _event_delete_redirect(task, now):
+    """list_events 대신 지워야 하는 말이면 → ("delete", args) 하나만 맞을 때 / ("ask", 답) 여러 개 / None 그대로 보기"""
+    if not (_EV_DEL_VERB.search(task) and _EV_NOUN.search(task)) or _EV_DEL_ASK.search(task) or _ALL_WORDS.search(task):
+        return None
+    ns = lambda x: re.sub(r"\s+", "", x)
+    evs = [e for e in _cal.list_events() if _cal.parse_dt(e["start"]) >= now - _td(days=1)]
+    hit = [e for e in evs if e.get("title") and ns(e["title"]) in ns(task)]
+    if not hit:
+        hit = [e for e in evs if any(len(w) >= 2 and w not in _EV_GENERIC and w in task for w in str(e.get("title") or "").split())]
+    if not hit:
+        return None
+    if len(hit) == 1:
+        return "delete", {"keyword": hit[0]["title"], "date": hit[0]["start"][:10]}
+    return "ask", "여러 개가 맞아요 — 어느 것을 지울지 알려 주세요:\n\n" + "\n".join("- " + _cal.k_event(e) for e in hit)
 
 
 def _todo_find(which, pool):
@@ -1438,7 +1459,13 @@ def _fast_path(task, ctx):
         if not isinstance(args, dict):
             return None
         try:
-            ans = _cal_tool(name, args, task)
+            red = _event_delete_redirect(task, _dtm.now().replace(second=0, microsecond=0)) if name == "list_events" else None
+            if red and red[0] == "ask":
+                name, args, ans = "delete_event", {"ask": True}, red[1]  # 여러 개면 지우지 않고 물음
+            else:
+                if red:
+                    name, args = "delete_event", red[1]
+                ans = _cal_tool(name, args, task)
         except Exception as e:
             _debug(f"calendar {name} 실패: {e} args={args}")
             return None
