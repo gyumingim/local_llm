@@ -1,0 +1,30 @@
+{"id": "R01", "split": "real", "category": "event", "text": "낼 저녁 7시 회식 잡아줘", "expect": {"type": "event_add", "title": "회식", "start": ["2026-12-11T19:00"]}}
+{"id": "R02", "split": "real", "category": "event", "text": "담주 수욜 12시반 동기들이랑 점심", "expect": {"type": "event_add", "title": "점심|동기", "start": ["2026-12-16T12:30"]}}
+{"id": "R03", "split": "real", "category": "event", "text": "17일 오후 3시 건강검진 일정 넣고 하루 전에 알려줘", "expect": {"type": "event_add", "title": "검진", "start": ["2026-12-17T15:00"], "remind": 1440}}
+{"id": "R04", "split": "real", "category": "event", "text": "이번주 일욜 사촌 결혼식", "expect": {"type": "event_add", "title": "결혼", "start": ["2026-12-13"], "all_day": true}}
+{"id": "R05", "split": "real", "category": "event", "text": "1월 4일 오전 10시 은행 가야됨 일정에 넣어", "expect": {"type": "event_add", "title": "은행", "start": ["2027-01-04T10:00"]}}
+{"id": "R06", "split": "real", "category": "alarm", "text": "10분뒤 깨워", "expect": {"type": "alarm_add", "rel_sec": 600, "repeat": "none"}}
+{"id": "R07", "split": "real", "category": "alarm", "text": "낼 6시40분 알람", "expect": {"type": "alarm_add", "time": ["2026-12-11T06:40"], "repeat": "none"}}
+{"id": "R08", "split": "real", "category": "alarm", "text": "2시반에 약 먹으라고 알려줘", "expect": {"type": "alarm_add", "time": ["2026-12-10T14:30"], "repeat": "none"}}
+{"id": "R09", "split": "real", "category": "alarm", "text": "알람 1시간 반 뒤에", "expect": {"type": "alarm_add", "rel_sec": 5400, "repeat": "none"}}
+{"id": "R10", "split": "real", "category": "todo", "text": "주말까지 방청소 해야됨", "expect": {"type": "todo_add", "title": "청소", "due": ["2026-12-11", "2026-12-12", "2026-12-13"]}}
+{"id": "R11", "split": "real", "category": "todo", "text": "모레까지 등본 떼서 메일 보내기", "expect": {"type": "todo_add", "title": "등본|메일", "due": ["2026-12-12"]}}
+{"id": "R12", "split": "real", "category": "todo", "text": "까먹기전에 할일에 충전기 챙기기", "expect": {"type": "todo_add", "title": "충전기", "due": [null]}}
+{"id": "R13", "split": "real", "category": "ledger", "text": "그저께 국밥 9천", "expect": {"type": "expense_add", "amount": 9000, "etype": "expense", "cats": ["식비"], "date": "2026-12-08"}}
+{"id": "R14", "split": "real", "category": "ledger", "text": "다이소 4800", "expect": {"type": "expense_add", "amount": 4800, "etype": "expense", "cats": ["생활", "쇼핑"], "date": "2026-12-10"}}
+{"id": "R15", "split": "real", "category": "ledger", "text": "어제 친구랑 술 2만4천 나옴", "expect": {"type": "expense_add", "amount": 24000, "etype": "expense", "cats": ["식비", "문화·여가"], "date": "2026-12-09"}}
+{"id": "R16", "split": "real", "category": "ledger", "text": "알바비 45만 들어옴", "expect": {"type": "expense_add", "amount": 450000, "etype": "income", "cats": ["기타수입", "월급"], "date": "2026-12-10"}}
+{"id": "R17", "split": "real", "category": "ledger_q", "text": "이번달 식비 얼마나 씀", "expect": {"type": "query", "tools": ["ledger_summary", "list_expenses"], "must": ["(?<![\\d,])9,?000(?!\\d)|(?<!\\d)9천|0\\.9만"]}}
+{"id": "R18", "split": "real", "category": "ledger_q", "text": "어제 뭐에 돈 썼더라", "expect": {"type": "query", "tools": ["list_expenses", "ledger_summary"], "must": ["스타벅스|카페", "택시|교통"]}}
+{"id": "R19", "split": "real", "category": "list", "text": "토욜에 뭐 있더라", "expect": {"type": "query", "tools": ["list_events"], "must": ["친구"]}}
+{"id": "R20", "split": "real", "category": "list", "text": "할거 머 남았지", "expect": {"type": "query", "tools": ["list_todos"], "must": ["우유", "보고서", "세탁소"]}}
+{"id": "R21", "split": "real", "category": "list", "text": "내일 아침 알람 몇시로 돼있어", "expect": {"type": "query", "tools": ["list_alarms"], "must": ["(?<!\\d)7시|(?<!\\d)0?7:00"]}}
+{"id": "R22", "split": "real", "category": "complete", "text": "세탁소 갔다왔어", "expect": {"type": "todo_done", "target": "t3"}}
+{"id": "R23", "split": "real", "category": "delete", "text": "토욜 친구 약속 깨졌어 지워줘", "expect": {"type": "event_del", "target": "e3"}}
+{"id": "R24", "split": "real", "category": "delete", "text": "밤 10시 알람 꺼둬", "expect": {"type": "alarm_off", "target": "a2"}}
+{"id": "R25", "split": "real", "category": "delete", "text": "티셔츠 산거 가계부에서 빼줘", "expect": {"type": "expense_del", "target": "l6"}}
+{"id": "R26", "split": "real", "category": "weather", "text": "우산 챙겨야돼?", "expect": {"type": "route", "tools": ["get_weather"]}}
+{"id": "R27", "split": "real", "category": "search", "text": "요즘 달러 환율 얼마임", "expect": {"type": "route", "tools": ["web_search"]}}
+{"id": "R28", "split": "real", "category": "chat", "text": "ㅇㅋ 땡큐", "expect": {"type": "none"}}
+{"id": "R29", "split": "real", "category": "negative", "text": "어제 회식 재밌었음 ㅋㅋ", "expect": {"type": "none"}}
+{"id": "R30", "split": "real", "category": "negative", "text": "배고프다 뭐 먹지", "expect": {"type": "none", "tools_ok": ["web_search"]}}

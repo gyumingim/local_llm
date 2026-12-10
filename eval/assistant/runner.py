@@ -11,7 +11,7 @@
   seed.json 의 now (2026-12-10 09:30) 에서 시작해 실제 흐른 시간만큼 가게 바꾼 뒤 codeact_agent.py 를 __main__ 으로 실행.
   (time.time 은 안 바꿈 — 시간 제한·잠금 파일 계산이 그대로 맞게)
 
-쓰는 법: python runner.py --tag base --split dev --reps 3 [--ids D01,D02]
+쓰는 법: python runner.py --tag base --split dev --reps 3 [--ids D01,D02] [--questions questions_real.jsonl]
 결과: llm_eval\\results\\<tag>.jsonl (이미 있는 (id, rep) 는 건너뜀)
 """
 import argparse, datetime, hashlib, json, os, shutil, subprocess, sys, threading, time
@@ -148,9 +148,10 @@ def main():
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--ids", default="")
     ap.add_argument("--code", default="", help="code_<x> 폴더 이름 (기본 code_<tag>)")
+    ap.add_argument("--questions", default="questions.jsonl", help="문항 파일 (runner.py 옆, 기본 questions.jsonl)")
     a = ap.parse_args()
     seed = json.load(open(os.path.join(HERE, "seed.json"), encoding="utf-8"))
-    qs = [json.loads(l) for l in open(os.path.join(HERE, "questions.jsonl"), encoding="utf-8") if l.strip()]
+    qs = [json.loads(l) for l in open(os.path.join(HERE, a.questions), encoding="utf-8") if l.strip()]
     qs = [q for q in qs if a.split == "all" or q["split"] == a.split]
     if a.ids:
         want = set(a.ids.split(","))
