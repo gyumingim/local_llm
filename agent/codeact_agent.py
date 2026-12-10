@@ -870,8 +870,21 @@ def _cal_list_events(start_date=None, end_date=None):
     return [_cal.k_event(e) for e in _cal.list_events(start_date, end_date)] or "저장된 일정 없음"
 
 
-def _cal_set_alarm(time, label="", repeat="none", days=None):
+# 반복 알람은 사용자가 반복 말을 했을 때만 ('7시에 깨워줘' 에 9b 가 가끔 daily 를 넣던 문제 — 프롬프트 규칙만으론 안 막힘)
+_REPEAT_CUE = re.compile(r"매일|매일매일|날마다|맨날|평일|주말|주중|매주|마다|반복|(?i:every|daily|weekday|weekend|repeat)")
+
+
+def _repeat_guard(rep, days, task):
+    """반복 말이 없으면 반복을 버리고 한 번 알람으로 → (repeat, days)"""
+    if rep not in (None, "", "none") and task and not _REPEAT_CUE.search(task):
+        _debug(f"반복 말 없음 → 한 번 알람 (모델 repeat={rep} days={days})")
+        return "none", []
+    return rep, days
+
+
+def _cal_set_alarm(time, label="", repeat="none", days=None, _task=None):
     """namespace 에 주입 — 알람 저장 → 확인 문장"""
+    repeat, days = _repeat_guard(repeat, days, _task)
     a = _cal.add_alarm(time=time, label=label, repeat=repeat, days=days or [])
     emit({"t": "calendar"})
     return f"알람 맞춤: {_cal.k_alarm(a)}"
@@ -1267,6 +1280,7 @@ def _cal_tool(name, args, task):
         days = _cal._days(args.get("days"))
         if rep == "weekly" and not days:
             rep = "none"
+        rep, days = _repeat_guard(rep, days, task)
         note = ""
         try:
             mins = int(args.get("in_minutes") or 0)
@@ -1586,7 +1600,7 @@ def run(task, max_steps=int(os.environ.get("AGENT_MAX_STEPS", "60"))):  # 단계
     ns = {"__name__": "__agent__", "open": _open_utf8, "web_search": _web_search, "fetch_url": _fetch_url, "get_weather": _get_weather, "see_image": _see_image, "ocr": _ocr, "image_search": _image_search, "remember": _remember, "final_answer": _final_answer, "read_file": _read_file, "make_pdf": _make_pdf,
           "save_skill": _save_skill, "use_skill": _use_skill, "run_py": _run_py,
           "search_codebase": _search_codebase, "grep_code": _grep_code,
-          "add_event": _cal_add_event, "list_events": _cal_list_events, "set_alarm": _cal_set_alarm, "list_alarms": _cal_list_alarms,
+          "add_event": _cal_add_event, "list_events": _cal_list_events, "set_alarm": lambda time, label="", repeat="none", days=None: _cal_set_alarm(time, label, repeat, days, _task=task), "list_alarms": _cal_list_alarms,
           "add_todo": _cal_add_todo, "list_todos": _cal_list_todos,
           "add_expense": _led_add_expense, "list_expenses": _led_list_expenses}
     _sk = _load_skills()
