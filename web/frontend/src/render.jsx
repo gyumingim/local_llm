@@ -1,4 +1,5 @@
 // 답 그리기 — 마크다운, 수식, 코드 색, 인용 칩
+import { memo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -53,7 +54,8 @@ export function CodeBlock({ lang, code, onOpen }) {
 }
 
 // 마크다운 답 (목록·굵게·표·링크·코드·수식). 출처 링크는 작은 인용 칩으로
-export function Markdown({ text, sources = [], onOpen }) {
+// memo: 글이 흘러나올 때 지난 답들은 다시 그리지 않음 (토큰마다 전체 마크다운·코드 색칠을 다시 하던 것)
+export const Markdown = memo(function Markdown({ text, sources = [], onOpen }) {
   const idx = (href) => sources.findIndex((s) => s.url === href);
   return (
     <ReactMarkdown
@@ -79,4 +81,4 @@ export function Markdown({ text, sources = [], onOpen }) {
       {normalizeMath(text)}
     </ReactMarkdown>
   );
-}
+});

@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 
 const reduceMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+// 답 아바타가 think → happy → idle 로 바뀔 때 빈칸이 안 보이게 미리 받아 둠
+if (typeof window !== "undefined" && !reduceMotion()) ["think", "happy", "idle"].forEach((s) => { new Image().src = `/mascot/${s}_128.webp`; });
+
 export function Mascot({ state = "idle", size = 32, still = false, className = "" }) {
   const px = size > 64 ? 256 : 128;
   const src = still || state === "still" || reduceMotion() ? `/mascot/still_${px}.png` : `/mascot/${state}_${px}.webp`;

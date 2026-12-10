@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ACCEPT, CopyButton, IMG_RE, Icon, VersionNav, artKind, baseName, cleanName, dlUrl, domainOf, extOf, fileUrl, fmtSec, fmtSize,
   newId, newVersion, readAsDataUrl, saveText, store, streamPost, switchVersion, toMarkdown,
@@ -59,7 +59,7 @@ function LiveThink({ m }) {
   return (
     <div className={"livethink" + (open ? " open" : "")}>
       <button className="livethink-head" onClick={() => setOpen(!open)}>
-        <span className="spinner sm" /><span>{label}</span><span className="chev">{Icon.chev}</span>
+        <span>{label}</span><span className="chev">{Icon.chev}</span>
       </button>
       <pre ref={ref} className="livethink-body">{text.trim()}</pre>
     </div>
@@ -120,11 +120,16 @@ function traceOf(log = "") {
   return { calls, trace };
 }
 
+const reduceMo = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
 // 👎 다음 한 줄 의견 칸 (선택) — 채팅을 막지 않는 작은 칸
 function FeedbackNote({ onDone }) {
   const [v, setV] = useState("");
+  const ref = useRef(null);
+  // 마지막 답 아래에 생기면 화면 밖일 수 있음 → 보이게 살짝 내림 (입력칸에 초점은 안 줌: 키보드가 갑자기 안 올라오게)
+  useEffect(() => { ref.current?.scrollIntoView({ block: "nearest", behavior: reduceMo() ? "auto" : "smooth" }); }, []);
   return (
-    <form className="fb-note" onSubmit={(e) => { e.preventDefault(); onDone(v); }}>
+    <form ref={ref} className="fb-note" onSubmit={(e) => { e.preventDefault(); onDone(v); }}>
       <input value={v} onChange={(e) => setV(e.target.value)} placeholder="뭐가 틀렸어요? (선택)" maxLength={1000}
         enterKeyHint="send" aria-label="뭐가 틀렸어요? (선택)" />
       <div className="fb-btns">
@@ -160,6 +165,8 @@ export default function App({ account }) {
   const [edit, setEdit] = useState(null); // {i, text} 내 메시지 고치는 중
   const [q, setQ] = useState(""); // 대화 검색
   const [rename, setRename] = useState(null); // {id, text}
+  const [delArm, setDelArm] = useState(null); // 폰: 대화 지우기 버튼을 한 번 누른 대화 id (한 번 더 누르면 지움)
+  const delArmT = useRef(null);
   const [listening, setListening] = useState(false);
   const [cal, setCal] = useState(false); // 캘린더·할 일·알람 창: false | "cal" | "todo" | "alarm"
   // 오른쪽 상시 패널 (달력 + 할 일): 1100px 이상은 늘 보임, 768~1100 은 접기(rp, 기억), 768 미만은 전체 화면 시트(sheet)
@@ -204,10 +211,12 @@ export default function App({ account }) {
   useEffect(() => { store.set("projects", projects); }, [projects]);
   useEffect(() => { store.set("activeProject", activeProject); }, [activeProject]);
   // 뒤로 가기 (Esc · 안드로이드 뒤로 버튼): 맨 위에 열린 것부터 하나씩 닫음. 닫을 것이 없으면 false
+  // 큰 캘린더 창을 닫으면 아래 시트·패널도 새로 불러옴 (창에서 지우거나 바꾼 것 반영)
+  const closeCal = () => { setCal(false); setCalBump((n) => n + 1); };
   const closeTopRef = useRef(() => false);
   closeTopRef.current = () => {
     if (box || modal) return false; // 사진 보기·설정 창은 자기 Esc 처리가 있음 (앱 뒤로 버튼은 아래에서 직접 닫음)
-    if (cal) { setCal(false); return true; }
+    if (cal) { closeCal(); return true; }
     if (art) { setArt(null); return true; }
     if (sheet) { setSheet(false); return true; }
     if (side && window.innerWidth <= 900) { setSide(false); return true; }
@@ -234,10 +243,19 @@ export default function App({ account }) {
   const boxRef = useRef(null); boxRef.current = box;
   const modalRef = useRef(null); modalRef.current = modal;
   const last = msgs[msgs.length - 1];
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs.length, last?.text]);
   // 글이 흘러나오는 동안: 사용자가 맨 아래를 보고 있었으면 따라 내려감 (위로 올려 읽는 중이면 그대로 둠)
   const stickRef = useRef(true);
-  useEffect(() => {
+  // 대화를 바꾸면 맨 아래로 바로 (긴 대화를 부드럽게 훑지 않음). 새 메시지·답이 끝날 때는 맨 아래를 보고 있었을 때만 내려감
+  const prevCurRef = useRef({});
+  useLayoutEffect(() => {
+    const el = bottomRef.current?.parentElement;
+    if (!el) return;
+    if (prevCurRef.current !== cur) { prevCurRef.current = cur; el.scrollTop = el.scrollHeight; stickRef.current = true; return; }
+    // 멀리 떨어져 있으면 바로 이동 (부드러운 스크롤 도중 onScroll 이 따라가기를 풀어 버리지 않게)
+    const far = el.scrollHeight - el.scrollTop - el.clientHeight > 400;
+    if (stickRef.current) bottomRef.current.scrollIntoView({ behavior: reduceMo() || far ? "auto" : "smooth", block: "end" });
+  }, [msgs.length, last?.text, cur]);
+  useLayoutEffect(() => {
     const el = bottomRef.current?.parentElement;
     if (el && stickRef.current) el.scrollTop = el.scrollHeight;
   }, [last?.live, last?.think, last?.draft]);
@@ -305,6 +323,7 @@ export default function App({ account }) {
   // 요청 하나 실행 — prefix 의 마지막은 이번에 답할 내 메시지. extra 는 새 답 메시지에 붙일 것(버전 정보)
   async function run(prefix, extra = {}) {
     const user = prefix[prefix.length - 1];
+    stickRef.current = true; // 보내면 늘 맨 아래를 따라감
     setErr("");
     setBusy(true);
     if (!cur) setCur(newId());
@@ -366,11 +385,11 @@ export default function App({ account }) {
           if (vis) setArt({ kind: artKind(vis.path), title: baseName(vis.path), path: vis.path, code: artKind(vis.path) === "doc" ? null : vis.content });
         }
         else if (ev.t === "end")
-          patchLast((m) => ({ ...m, live: "", think: "", draft: "", text: ev.final || m.live || "작업이 도중에 멈췄습니다. 작업 과정을 확인하고 \"이어서 해줘\"라고 해 보세요." }));
+          patchLast((m) => ({ ...m, live: "", think: "", draft: "", stopped: !(ev.final || m.live), text: ev.final || m.live || "작업이 도중에 멈췄습니다. 작업 과정을 확인하고 \"이어서 해줘\"라고 해 보세요." }));
       }, ac.signal);
     } catch (e) {
       if (e.name !== "AbortError") setErr(e.message);
-      else patchLast((m) => ({ ...m, text: m.text || m.live || "(중단됨)", live: "", think: "", draft: "" }));
+      else patchLast((m) => ({ ...m, text: m.text || m.live || "(중단됨)", stopped: true, live: "", think: "", draft: "" }));
     } finally {
       patchLast((m) => (m.role === "assistant" && !m.end ? { ...m, end: Date.now() } : m));
       setBusy(false);
@@ -509,7 +528,12 @@ export default function App({ account }) {
           <span className="conv-btns">
             <button className="icon-btn" title={c.pinned ? "고정 해제" : "고정"} onClick={(e) => { e.stopPropagation(); saveConvs((cs) => cs.map((x) => (x.id === c.id ? { ...x, pinned: !x.pinned } : x))); }}>{Icon.pin}</button>
             <button className="icon-btn" title="이름 바꾸기" onClick={(e) => { e.stopPropagation(); setRename({ id: c.id, text: c.title }); }}>{Icon.edit}</button>
-            <button className="icon-btn" title="삭제" onClick={(e) => { e.stopPropagation(); deleteChat(c.id); }}>{Icon.x}</button>
+            <button className={"icon-btn" + (delArm === c.id ? " arm" : "")} title={delArm === c.id ? "한 번 더 누르면 지워요" : "삭제"}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (delArm === c.id || !window.matchMedia?.("(pointer: coarse)").matches) { setDelArm(null); deleteChat(c.id); return; }
+                setDelArm(c.id); clearTimeout(delArmT.current); delArmT.current = setTimeout(() => setDelArm(null), 3000);
+              }}>{delArm === c.id ? <span>지우기</span> : Icon.x}</button>
           </span>
         </>
       )}
@@ -618,7 +642,7 @@ export default function App({ account }) {
           </div>
         )}
       </aside>
-      {side && <div className="scrim" onClick={() => setSide(false)} />}
+      <div className="scrim" onClick={() => setSide(false)} aria-hidden="true" />
 
       <div className="main">
         <header className="topbar">
@@ -701,7 +725,7 @@ export default function App({ account }) {
                 const shownText = m.text || m.live;
                 return (
                   <div key={i} className="turn assistant has-av">
-                    <AnswerMascot running={running} latest={i === lastIdx} error={i === lastIdx && !!err} />
+                    <AnswerMascot running={running} latest={i === lastIdx} error={i === lastIdx && (!!err || !!m.stopped)} />
                     <WorkLog m={m} running={running} />
                     {running && !m.live && <LiveThink m={m} />}
                     {shownText ? (
@@ -767,7 +791,7 @@ export default function App({ account }) {
         )}
       </div>
 
-      <SidePanel bump={calBump} onOpen={(t) => { setSheet(false); setCal(t); }}
+      <SidePanel bump={calBump} onOpen={(t) => setCal(t)}
         onClose={() => { if (sheet) setSheet(false); else setRp(false); }} />
 
       {/* key: 다른 결과물을 열면 창을 새로 그림 (이전 결과물 코드가 한 번 섞여 실행되던 문제 방지) */}
@@ -777,7 +801,7 @@ export default function App({ account }) {
       {modal?.project && (
         <ProjectModal project={modal.project} onSave={saveProject} onDelete={deleteProject} onClose={() => setModal(null)} />
       )}
-      {cal && <CalendarPanel bump={calBump} tab={cal} onClose={() => setCal(false)} />}
+      {cal && <CalendarPanel bump={calBump} tab={cal} onClose={closeCal} />}
       <AlarmNotice />
       <AlarmRinger bump={calBump} />
       <NativeAlarms bump={calBump} onOpen={() => setCal("cal")} />

@@ -137,12 +137,14 @@ export const Icon = {
   spark: <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2.5l1.7 6.1 6.1 1.7-6.1 1.7L12 18.1l-1.7-6.1-6.1-1.7 6.1-1.7z" fill="currentColor" /></svg>,
 };
 
+// 복사됨 표시: 아이콘만 체크로 바꿈 (글자가 끼어 옆 버튼이 밀리지 않게)
+const CheckIcon = <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="copied"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg>;
 export function CopyButton({ text, label }) {
   const [ok, setOk] = useState(false);
   return (
-    <button className="icon-btn" title="복사"
+    <button className="icon-btn" title={ok ? "복사됨" : "복사"}
       onClick={(e) => { e.stopPropagation(); navigator.clipboard?.writeText(text); setOk(true); setTimeout(() => setOk(false), 1200); }}>
-      {Icon.copy}{label ? <span>{ok ? "복사됨" : label}</span> : ok && <span>복사됨</span>}
+      {ok ? CheckIcon : Icon.copy}{label ? <span>{ok ? "복사됨" : label}</span> : <span className="sr-only" aria-live="polite">{ok ? "복사됨" : ""}</span>}
     </button>
   );
 }

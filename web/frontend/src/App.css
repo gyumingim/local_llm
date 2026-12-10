@@ -277,7 +277,7 @@ a.side-foot { text-decoration: none; }
 }
 
 /* ── 실시간 답 · 인용 · 출처 ───────────────────── */
-.prose.streaming > :last-child::after {
+.prose.streaming > :is(p, h1, h2, h3, h4):last-child::after, .prose.streaming > :is(ul, ol):last-child > li:last-child::after, .prose.streaming > blockquote:last-child > p:last-child::after {
   content: ""; display: inline-block; width: 8px; height: 1.05em; margin-left: 3px; vertical-align: -0.15em;
   background: var(--accent); border-radius: 2px; animation: blink 1s steps(2) infinite;
 }
@@ -398,7 +398,7 @@ a.side-foot { text-decoration: none; }
 }
 
 /* ── 코드 색 (highlight.js) — 밝은/어두운 화면 모두 ── */
-:root { --hl-kw: #a2402b; --hl-str: #2f7a3d; --hl-num: #9a5b00; --hl-com: #8d8b83; --hl-fn: #3657b5; --hl-type: #7a3fa3; --hl-attr: #8a5a1a; }
+:root { --hl-kw: #a2402b; --hl-str: #2f7a3d; --hl-num: #9a5b00; --hl-com: #6e6c64; --hl-fn: #3657b5; --hl-type: #7a3fa3; --hl-attr: #8a5a1a; }
 @media (prefers-color-scheme: dark) {
   :root { --hl-kw: #f08d6c; --hl-str: #9fd28a; --hl-num: #e8b96a; --hl-com: #85837b; --hl-fn: #8fb2ff; --hl-type: #d1a3f0; --hl-attr: #e6c07b; }
 }
@@ -518,8 +518,8 @@ a.side-foot { text-decoration: none; }
 
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
 .cal-wd { text-align: center; font-size: 11.5px; font-weight: 500; color: var(--faint); padding: 0 0 6px; }
-.cal-wd.sun { color: var(--sun); opacity: 0.8; }
-.cal-wd.sat { color: var(--sat); opacity: 0.8; }
+.cal-wd.sun { color: var(--sun); }
+.cal-wd.sat { color: var(--sat); }
 .cal-cell { height: 52px; border: 0; padding: 4px 0 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--text); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .cal-num { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; font-size: 14px; font-variant-numeric: tabular-nums; transition: background 0.12s, color 0.12s; }
 .cal-cell.sun .cal-num { color: var(--sun); }
@@ -572,8 +572,8 @@ a.side-foot { text-decoration: none; }
 .todo-title { flex: 1; min-width: 0; font-size: 13.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   text-decoration: line-through; text-decoration-color: transparent; transition: color 0.2s, text-decoration-color 0.2s; }
 .todo.done .todo-title, .todo.going .todo-title { color: var(--faint); text-decoration-color: currentColor; }
-.todo.going { animation: todo-out 0.24s ease-in 0.2s forwards; }
-@keyframes todo-out { to { opacity: 0; transform: translateX(6px); } }
+.todo.going { overflow: hidden; max-height: 60px; animation: todo-out 0.34s ease-in 0.2s forwards; }
+@keyframes todo-out { 55% { opacity: 0; transform: translateX(6px); max-height: 60px; } to { opacity: 0; transform: translateX(6px); max-height: 0; min-height: 0; padding-top: 0; padding-bottom: 0; } }
 .due { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 500; line-height: 18px; padding: 0 6px; border-radius: 5px;
   color: var(--dim); background: var(--chip-bg); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .due.today { color: var(--text); background: var(--hover); box-shadow: inset 0 0 0 1px var(--border-strong); }
@@ -936,4 +936,130 @@ button, .chip, .seg button, .side-foot, .conv { -webkit-user-select: none; user-
 @media (prefers-reduced-motion: reduce) {
   .intro .welcome-mascot, .intro .welcome > h1, .intro .welcome > .composer-wrap, .intro .welcome .chip, .intro .dock { animation: intro-fade .2s ease-out both; }
   @keyframes intro-fade { from { opacity: 0; } to { opacity: 1; } }
+}
+
+/* ══ UI 점검 (2026-12-10) — 리뷰어 3명 + 검증 1명이 맞다고 본 것만 ══ */
+:root { --ctl: #8f8f8f; --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-drawer: cubic-bezier(.32, .72, 0, 1); }
+@media (prefers-color-scheme: dark) { :root { --ctl: #7a7a7a; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 한글 낱말 중간에서 줄이 끊기지 않게 (긴 주소는 그래도 줄바꿈) */
+body { word-break: keep-all; overflow-wrap: anywhere; }
+.prose, .bubble, .edit-box textarea, .ring-label { word-break: keep-all; overflow-wrap: anywhere; }
+.prose :not(pre) > code { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* 코드 줄 간격: pre 가 본문 16px/1.7 을 물려받아 27px 간격이던 것 */
+.code pre { font: 13.5px/1.6 var(--mono); }
+@media (max-width: 600px) { .code pre { font-size: 13px; } }
+
+/* 정보가 담긴 작은 글씨는 --faint(대비 2.8) 대신 --dim(5.0) */
+.actions .meta, .cal-foot .hint, .empty-line, .side-empty, .ev-meta, .lg-pct, .lg-date, .lg-text small, .cal-wd, .fb-thanks, .mem small { color: var(--dim); }
+.empty-line { font-size: 13px; }
+/* 할 일 동그라미·스위치 꺼짐 테두리 대비 3:1 이상 */
+.todo-check i { border-color: var(--ctl); }
+.switch i { background: var(--ctl); }
+.modal .seg { margin-right: 0; }
+.conv.on .pin-mark { display: none; }
+
+/* 불러오기 실패 — 목록 맨 위 */
+.load-err { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 8px 8px 8px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--err) 9%, var(--bg)); color: var(--err); font-size: 13px; line-height: 1.4; }
+.load-err span { flex: 1; min-width: 0; }
+.load-err .btn { flex: none; }
+
+/* 지우기 두 번 누르기: 처음 누르면 빨간 "지우기" */
+.icon-btn.row-del.arm, .icon-btn.row-del.arm:hover:not(:disabled), .conv-btns .icon-btn.arm, .conv-btns .icon-btn.arm:hover:not(:disabled) { opacity: 1; color: var(--err); background: color-mix(in srgb, var(--err) 10%, transparent); padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+.conv-btns .icon-btn.arm { padding: 4px 10px; }
+.conv:has(.arm) .conv-btns { opacity: 1; }
+
+/* 폰: 누르는 칸 넓히기 (모양은 그대로, 손가락 닿는 범위만) */
+@media (pointer: coarse) {
+  .row-del { position: relative; }
+  .row-del::after { content: ""; position: absolute; inset: -10px -6px -10px -10px; }
+  .cal-arrow { min-width: 40px; min-height: 40px; justify-content: center; }
+  .cal-arrow svg { width: 17px; height: 17px; }
+  .cal-nav { gap: 0; margin-right: -8px; }
+  .cal-today { min-height: 32px; padding: 0 12px; font-size: 13px; }
+  .todo-check input { inset: -10px; width: calc(100% + 20px); height: calc(100% + 20px); }
+  .switch::before { content: ""; position: absolute; inset: -10px -6px; }
+  .sec-link { min-height: 40px; }
+  .todo-done-toggle { min-height: 36px; }
+  .conv, .new-chat, .side-foot { font-size: 15px; }
+}
+
+/* 큰 캘린더 창(폰): 알림 안내 줄은 알람 탭에서만 (다른 탭은 목록을 넓게) */
+@media (max-width: 600px) { .cal-panel:not([data-tab="alarm"]) .cal-foot { display: none; } }
+
+/* 안전 영역: 결과물 전체 화면 · 사진 크게 보기 */
+@media (max-width: 1100px) { .artifact { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); } }
+.lb-top { padding-top: calc(12px + env(safe-area-inset-top)); }
+.lb-cap { bottom: calc(18px + env(safe-area-inset-bottom)); }
+@media (max-width: 600px) { .lb-nav { bottom: calc(70px + env(safe-area-inset-bottom)); } }
+
+/* 폰: 답 아래 버튼 줄 왼쪽 끝을 본문과 맞춤 */
+@media (max-width: 600px) { .actions { margin-left: -12px; } .actions > .meta:first-child { padding-left: 12px; } }
+
+/* 웹 알림 안내 띠: 덜 무겁게, 폰은 한 줄 */
+.alarm-notice { background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); box-shadow: var(--shadow-pop); }
+.alarm-notice .btn { background: var(--accent); color: var(--accent-fg); }
+@media (max-width: 600px) {
+  .alarm-notice { display: flex; padding: 6px 4px 6px 12px; column-gap: 8px; font-size: 13px; }
+  .alarm-notice .dot { align-self: center; margin-top: 0; }
+  .alarm-notice .btn { padding: 7px 12px; font-size: 12.5px; }
+  .alarm-notice .x { margin-top: 0; align-self: center; }
+}
+@media (min-width: 601px) and (max-width: 1099px) { .alarm-notice { top: calc(60px + env(safe-area-inset-top)); } }
+
+/* ── 누름 느낌 (폰은 hover 가 없으니 :active 로) · 폰에서 남아 있던 hover 지우기 ── */
+.send, .btn, .chip { transition: background-color .12s, transform .12s var(--ease-out); }
+.send:active:not(:disabled), .btn:active:not(:disabled), .chip:active { transform: scale(.96); }
+@media (hover: none) {
+  .ev:hover, .todo:hover, .lg-row:hover, .lg-mini-totals:hover, .cal-today:hover, .todo-done-toggle:hover { background: transparent; }
+  .btn.ghost:hover:not(:disabled) { background: var(--bg); }
+  .send:hover:not(:disabled) { background: var(--accent); }
+  .cal-cell:not(.sel):not(.today):hover .cal-num { background: transparent; }
+  .todo-check:hover i { border-color: var(--ctl); }
+  .todo-check:hover input:not(:checked) + i svg path { stroke-dashoffset: 1; }
+  .sec-link:hover i { transform: none; color: var(--faint); }
+  .icon-btn:hover:not(:disabled):not(.on):not(.light):not(.x):not(.arm):not(.rec), .worklog-head:hover { color: var(--dim); }
+  .seg button:hover:not(.on) { color: var(--dim); }
+  .icon-btn:active:not(:disabled):not(.light):not(.rec):not(.arm), .ev:active, .todo:active, .lg-row:active, .lg-mini-totals:active, .cal-today:active, .todo-done-toggle:active, .worklog-head:active, .chip:active, .sec-link:active { background: var(--hover-main); }
+  .conv:active, .side-foot:active, .new-chat:active:not(:disabled), .sidebar .icon-btn:active:not(:disabled) { background: var(--hover); }
+  .cal-cell:active .cal-num { background: var(--hover); }
+}
+
+/* ── 나타날 때 움직임 (움직임 줄이기 설정이면 없음) ── */
+@keyframes ui-fade-in { from { opacity: 0; } }
+@keyframes ui-fade-up { from { opacity: 0; transform: translateY(4px); } }
+@keyframes ui-pop-in { from { opacity: 0; transform: scale(.96); } }
+@keyframes ui-sheet-up { from { transform: translateY(100%); } }
+@keyframes ui-sheet-in { from { opacity: 0; transform: translateY(24px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .modal-back, .lightbox { animation: ui-fade-in .18s ease-out; }
+  .modal { animation: ui-pop-in .2s var(--ease-out); }
+  .prose.streaming { animation: ui-fade-up .2s ease-out; }
+  .fb-note { animation: ui-fade-up .2s var(--ease-out); }
+  .fb-thanks { animation: ui-fade-in .2s ease-out; }
+  .worklog-body { animation: ui-fade-in .16s ease-out; }
+  .worklog .chev, .livethink .chev { transition-timing-function: var(--ease-out); }
+  .copied { animation: ui-pop-in .15s var(--ease-out); }
+  @media (max-width: 600px) {
+    .modal:not(.ring):not(.cal-panel) { animation: ui-sheet-up .28s var(--ease-drawer); }
+    .modal.cal-panel { animation: ui-sheet-in .24s var(--ease-drawer); }
+  }
+  @media (max-width: 767px) { .shell.rp-sheet .rpanel { animation: ui-sheet-in .24s var(--ease-drawer); } }
+  @media (max-height: 500px) and (max-width: 1099px) { .shell.rp-sheet .rpanel { animation: ui-sheet-in .24s var(--ease-drawer); } }
+}
+
+/* ── 서랍 사이드바(좁은 화면): 폭 대신 밀어 넣기 + 뒤 어둡게 서서히 ── */
+@media (max-width: 900px) {
+  .sidebar { width: min(300px, 84vw); transform: translateX(-100%); visibility: hidden; transition: transform .26s var(--ease-drawer), visibility 0s .26s; }
+  .side-open .sidebar { width: min(300px, 84vw); transform: none; visibility: visible; transition: transform .26s var(--ease-drawer), visibility 0s 0s; }
+  .scrim { display: block; position: fixed; inset: 0; z-index: 14; background: rgba(0, 0, 0, 0.3); opacity: 0; pointer-events: none; transition: opacity .2s ease-out; }
+  .side-open .scrim { opacity: 1; pointer-events: auto; }
+}
+@media (min-width: 901px) { .sidebar { transition-timing-function: var(--ease-out); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .prose.streaming *::after, .icon-btn.round.rec { animation: none !important; }
+  .gallery img, .sidebar, .scrim, .send, .btn, .chip { transition: none !important; }
 }
