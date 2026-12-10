@@ -803,10 +803,43 @@ def _date_table(days=14):
     return "[날짜표] " + ", ".join(items) + f"\n[주] {weeks}\n\n"
 
 
+# 요일 말 (v3 의 '다음주 화요일' 셈을 함수로 — v9: '토욜'·'일욜' 같은 줄임말, '지난주·저번주' 도)
+_WD_RE = re.compile(r"(다다음\s*주|이번\s*주|다음\s*주|담주|지난\s*주|저번\s*주)?\s*([월화수목금토일])(?:요일|욜)")
+
+
+def _weekday_day(text, now, same=None):
+    """글 속 요일 말이 꼭 하나면 그 날짜 (date), 아니면 None. 앞말 없는 'X요일' 이 오늘 요일이면 same (없으면 오늘)"""
+    wds = _WD_RE.findall(text or "")
+    if len(wds) != 1:
+        return None
+    wk, wd = wds[0]
+    idx, mon = _cal.WD.index(wd), now.date() - _td(days=now.weekday())
+    wk = wk.replace(" ", "")
+    if wk.startswith("다다음"):
+        return mon + _td(days=14 + idx)
+    if wk in ("다음주", "담주"):
+        return mon + _td(days=7 + idx)
+    if wk == "이번주":
+        return mon + _td(days=idx)
+    if wk in ("지난주", "저번주"):
+        return mon - _td(days=7) + _td(days=idx)
+    if idx == now.weekday():
+        return same or now.date()
+    return now.date() + _td(days=(idx - now.weekday()) % 7)  # 다가오는 그 요일
+
+
+_YEAR_WORD = re.compile(r"\d{2,4}\s*년|작년|재작년|지난|올해|금년|연도|년도")
+# 시각 말 ('3시'·'7:30'·오전·저녁 …) — 없으면 모델이 넣은 09:00·00:00 은 지어낸 시각으로 봄 (v9)
+_TIME_EXPR = re.compile(r"\d\s*시(?!간)|\d:\d|정오|자정|오전|오후|아침|저녁|밤|새벽|낮|점심|(?i:\bam\b|\bpm\b)")
+
+
 def _cal_when(raw, task, kind, now):
     """모델이 준 시각을 다듬음 → (datetime, 덧붙일 말). 실패하면 ValueError.
-    - 예시·자리표시를 베낀 값(YYYY 등)·엉뚱한 연도 막기
-    - '3시' 처럼 오전/오후 말이 없으면: 다가오는 쪽으로 (오늘이면 이미 지난 오전 대신 오후), 일정은 1~6시를 오후로"""
+    - 예시·자리표시를 베낀 값(YYYY 등)·엉뚱한 연도 막기, 연도 없이 말한 지난 월·일은 내년으로 (v9)
+    - 요일 말은 코드가 날짜를 셈 (v3, v9: 토욜·지난주)
+    - '12시반' 인데 모델이 :00 이면 :30 (v9)
+    - '3시' 처럼 오전/오후 말이 없고 분도 없으면: 일정은 1~6시를 오후로 (모델이 '3시 회의' 를 03:00 으로 넣던 것).
+      알람은 오후로 뒤집지 않음 — 오늘이면 다가오는 시각만 고름 (v9: '낼 6시40분 알람' 이 18:40 이 되던 것)"""
     s = str(raw or "").strip()
     if not s or re.search(r"[A-Za-z]{2,}", s.replace("T", " ").replace("Z", "")):
         raise ValueError(f"시각 형식이 아님: {s!r}")
@@ -818,39 +851,44 @@ def _cal_when(raw, task, kind, now):
                 dt = dt.replace(year=now.year + 1)
         except ValueError:
             raise ValueError(f"연도가 이상함: {s!r}")
+    # 'N월 N일' 을 연도 없이 말했는데 모델 날짜가 하루 넘게 지났으면 내년 (12월에 '1월 4일' → 2026-01-04 로 넣던 것)
+    md = re.findall(r"(\d{1,2})\s*월\s*(\d{1,2})\s*일", task or "")
+    if (len(md) == 1 and not _YEAR_WORD.search(task) and (dt.month, dt.day) == (int(md[0][0]), int(md[0][1]))
+            and dt.date() < now.date() - _td(days=1)):
+        try:
+            dt = dt.replace(year=dt.year + 1)
+        except ValueError:
+            pass
     # 'X요일'·'이번 주/다음 주 X요일' 은 코드가 날짜를 셈 (9b 가 '다음주 화요일' 을 수요일로 하루 밀려 넣던 문제). 요일 말이 하나일 때만
-    wds = re.findall(r"(이번\s*주|다음\s*주|담주|다다음\s*주)?\s*([월화수목금토일])요일", task)
-    if len(wds) == 1:
-        wk, wd = wds[0]
-        idx, mon = _cal.WD.index(wd), now.date() - _td(days=now.weekday())
-        wk = wk.replace(" ", "")
-        if wk.startswith("다다음"):
-            day = mon + _td(days=14 + idx)
-        elif wk in ("다음주", "담주"):
-            day = mon + _td(days=7 + idx)
-        elif wk == "이번주":
-            day = mon + _td(days=idx)
-        else:  # 그냥 'X요일' → 다가오는 그 요일 (오늘과 같은 요일이면 모델 값 그대로)
-            day = now.date() + _td(days=(idx - now.weekday()) % 7) if idx != now.weekday() else dt.date()
+    day = _weekday_day(task, now, same=dt.date())
+    if day:
         dt = dt.replace(year=day.year, month=day.month, day=day.day)
+    # 'N시반' 인데 모델이 정각을 줬으면 30분 (모델이 '12시반' 을 12:00 으로 넣던 것). 그 시각 말이 하나일 때만
+    half = re.findall(r"(?<!\d)(\d{1,2})\s*시\s*반", task or "")
+    if len(half) == 1 and len(s) > 10 and dt.minute == 0 and dt.hour % 12 == int(half[0]) % 12:
+        dt = dt.replace(minute=30)
     note = ""
     m = re.search(r"(\d{1,2})\s*시(?!간)", task) or re.search(r"(?<!\d)(\d{1,2}):(\d{2})", task)
     h = int(m.group(1)) if m else 0
     if m and not _AMPM.search(task) and 1 <= h <= 11 and dt.hour % 12 == h % 12 and len(s) > 10:
+        mins = bool(m.lastindex and m.lastindex >= 2) or bool(re.match(r"\s*(\d{1,2}\s*분|반)", task[m.end():]))
         am, pm = dt.replace(hour=h), dt.replace(hour=h + 12)
-        wake = kind == "alarm" and _WAKE.search(task)
-        pref = am if (wake or h >= 7) else pm
-        if dt.date() == now.date():
-            if kind == "alarm":
-                cands = [am, am + _td(days=1)] if wake else [am, pm, am + _td(days=1)]
+        if kind == "alarm":
+            if dt.date() == now.date():  # 오늘이면 다가오는 시각 (깨워 달라면 오전만)
+                cands = [am, am + _td(days=1)] if _WAKE.search(task) else [am, pm, am + _td(days=1)]
                 pick = next(c for c in cands if c > now)
             else:
-                other = pm if pref is am else am
-                pick = pref if pref > now else (other if other > now else pref)
+                pick = dt  # 다른 날 알람은 모델 값 그대로 (오후로 뒤집지 않음)
         else:
-            pick = pref
+            pref = (am if h >= 7 else pm) if not mins else dt  # 분까지 말했으면 모델 값 존중
+            if dt.date() == now.date():
+                other = pm if pref.hour < 12 else am
+                pick = pref if pref > now else (other if other > now else pref)
+            else:
+                pick = pref
+        if pick != dt or kind == "alarm" and dt.date() == now.date() or not mins:
+            note = f"'{h}시'는 {'오전' if pick.hour < 12 else '오후'} {h}시로 봤어요 (아니면 말씀해 주세요)."
         dt = pick
-        note = f"'{h}시'는 {'오전' if dt.hour < 12 else '오후'} {h}시로 봤어요 (아니면 말씀해 주세요)."
     if kind == "alarm" and dt <= now and dt.date() == now.date():
         dt += _td(days=1)  # 이미 지난 시각의 한 번 알람 → 내일
     return dt, note
@@ -1186,10 +1224,68 @@ def _ledger_tool(name, args, task, now):
     raise ValueError(f"모르는 도구 {name}")
 
 
-def _cal_range(args, now):
+_DEL_STOP = re.compile(r"오늘|내일|낼|모레|글피|어제|이번\s*주|다음\s*주|담주|다다음\s*주|지난\s*주|저번\s*주|[월화수목금토일](?:요일|욜)|"
+                       r"\d+\s*(?:월|일|시|분)|\d{4}-\d{2}-\d{2}|오전|오후|아침|저녁|밤|새벽|점심|낮")
+_DEL_META = {"일정", "캘린더", "스케줄", "스케쥴", "거", "것", "그거", "꺼", "좀", "다", "그", "저", "그날", "날"}
+_DEL_VERBS = re.compile(r"^(취소|삭제|지워|지우|빼|없애|없어졌|깨졌|취소됐|취소돼|해줘|해|줘|주세요)")
+
+
+def _del_tokens(kw):
+    """지울 일정 말 → 제목에서 찾을 낱말들 (날짜 말·조사·동사·'일정' 같은 말 뺌)"""
+    out = []
+    for w in _DEL_STOP.sub(" ", str(kw or "")).split():
+        if len(w) > 2:  # 조사 (두 글자 낱말은 그대로 — '회의'·'치과' 의 끝 글자를 조사로 자르지 않게)
+            w = re.sub(r"(에서|으로|이랑|하고|까지|부터|은|는|을|를|에|도|랑)$", "", w)
+        if not w or w in _DEL_META or _DEL_VERBS.match(w):
+            continue
+        out.append(w)
+    return out
+
+
+def _say_day(text, now):
+    """글 속 날짜 말 → date (오늘·내일·모레·요일·N일·N월 N일). 없거나 여럿이면 None"""
+    t = now.date()
+    days = set()
+    for w, n in (("오늘", 0), ("내일", 1), ("낼", 1), ("모레", 2)):
+        if re.search(rf"(?<!글){w}", text):
+            days.add(t + _td(days=n))
+    d = _weekday_day(text, now)
+    if d:
+        days.add(d)
+    for mo, dd in re.findall(r"(?:(\d{1,2})\s*월\s*)?(?<!\d)(\d{1,2})\s*일(?!\s*(?:전|뒤|후|간|동안))", text):
+        try:
+            x = t.replace(month=int(mo), day=int(dd)) if mo else t.replace(day=int(dd))
+            if x < t - _td(days=1):
+                x = x.replace(year=x.year + 1) if mo else (x.replace(month=x.month % 12 + 1, year=x.year + (x.month == 12)))
+            days.add(x)
+        except ValueError:
+            pass
+    return days.pop() if len(days) == 1 else None
+
+
+_RANGE_KNOWN = ("오늘", "내일", "이번주", "다음주", "이번달", "앞으로", "날짜")
+
+
+def _cal_range(args, now, task=""):
     """list_events 의 range → (시작 날짜, 끝 날짜, 이름)"""
     t = now.date()
     rng = str(args.get("range") or "").strip()
+    if rng not in _RANGE_KNOWN and not args.get("start_date"):
+        # v9: 모델이 enum 밖의 말('토요일'·'토욜'·'담주 일욜'·'낼')을 주면 코드가 날짜로 셈 ('토욜에 뭐 있더라' 에 오늘 일정을 답하던 것)
+        r2 = re.sub(r"\s+", "", rng)
+        r2 = r2 + "요일" if re.fullmatch(r"[월화수목금토일]", r2) else rng
+        day = _weekday_day(r2, now) or _weekday_day(task, now)
+        if day is None and re.fullmatch(r"낼|내일", r2):
+            day = t + _td(days=1)
+        elif day is None and r2 == "모레":
+            day = t + _td(days=2)
+        elif day is None and re.fullmatch(r"\d{4}-\d{2}-\d{2}", rng):
+            try:
+                day = _cal.parse_dt(rng).date()
+            except Exception:
+                day = None
+        if day is not None:
+            return day, day, _cal.k_date(day)
     if rng == "내일":
         return t + _td(days=1), t + _td(days=1), "내일"
     if rng == "이번주":
@@ -1231,6 +1327,10 @@ def _cal_tool(name, args, task):
         raw = str(args.get("start") or "").strip()
         dt, note = _cal_when(raw, task, "event", now)
         all_day = len(raw) == 10
+        if not all_day and (dt.hour, dt.minute) in ((9, 0), (0, 0)) and not _TIME_EXPR.search(task):
+            # v9: '일욜 결혼식' 처럼 시각을 안 말했는데 모델이 09:00·00:00 을 넣으면 종일 일정으로
+            all_day, note = True, ""
+            dt = dt.replace(hour=0, minute=0)
         end = None
         if args.get("end"):
             try:
@@ -1253,7 +1353,7 @@ def _cal_tool(name, args, task):
             ans += f" {rm}분 전에 알려 드릴게요."
         return ans + (f"\n\n{note}" if note else "")
     if name == "list_events":
-        a, b, label = _cal_range(args, now)
+        a, b, label = _cal_range(args, now, task)
         evs = _cal.list_events(str(a), str(b))
         if not evs:
             return f"{label} 일정은 없어요."
@@ -1262,10 +1362,25 @@ def _cal_tool(name, args, task):
     if name == "delete_event":
         kw = str(args.get("keyword") or args.get("title") or "").strip()
         day = str(args.get("date") or "").strip()[:10]
-        evs = _cal.list_events(day, day) if day else [e for e in _cal.list_events() if _cal.parse_dt(e["start"]) >= now - _td(days=1)]
+        up = [e for e in _cal.list_events() if _cal.parse_dt(e["start"]) >= now - _td(days=1)]
+        evs = _cal.list_events(day, day) if day else up
         hit = [e for e in evs if not kw or kw in e["title"] or e["title"] in kw]
         if not kw and not (day and args.get("all")):
             hit = []
+        if not hit and kw and not args.get("all"):
+            # v9: 제목이 통째로 안 들어 있으면 낱말로 — 날짜 말·조사·동사를 빼고 남은 낱말이 모두 제목에 있어야 함
+            # ('토욜 친구 약속' → 친구·약속 → '친구 저녁 약속'). 날짜를 말했으면 그 날 것으로 좁힘. 하나일 때만 지움 (v6 안전장치 그대로)
+            toks = _del_tokens(kw)
+            ns = lambda x: re.sub(r"\s+", "", x)
+            cand = [e for e in up if all(w in ns(e["title"]) for w in toks)] if toks else []
+            want = day or _say_day(kw, now) or _say_day(task, now)
+            if want and cand:
+                on = [e for e in cand if e["start"][:10] == str(want)]
+                if not on:
+                    return ("그 날에는 맞는 일정이 없어요 — 이 일정인가요? 맞으면 날짜와 함께 다시 말씀해 주세요:\n\n"
+                            + "\n".join("- " + _cal.k_event(e) for e in cand))
+                cand = on
+            hit = cand
         if not hit:
             return "지울 일정을 찾지 못했어요." + (" 이번 주 일정을 보여 드릴까요?" if not day else "")
         if len(hit) > 1 and not args.get("all"):

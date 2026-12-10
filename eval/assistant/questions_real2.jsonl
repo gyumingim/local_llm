@@ -1,0 +1,30 @@
+{"id": "S01", "split": "real2", "category": "event", "text": "금욜 오후 3시 미용실 예약 넣어줘", "expect": {"type": "event_add", "title": "미용", "start": ["2026-12-11T15:00"]}}
+{"id": "S02", "split": "real2", "category": "event", "text": "담주 화욜 아침 8시반 병원", "expect": {"type": "event_add", "title": "병원", "start": ["2026-12-15T08:30"]}}
+{"id": "S03", "split": "real2", "category": "event", "text": "다음주 목요일 3시 면접 잡혔어 일정 추가", "expect": {"type": "event_add", "title": "면접", "start": ["2026-12-17T15:00"]}}
+{"id": "S04", "split": "real2", "category": "event", "text": "2월 14일 데이트 일정 넣어놔", "expect": {"type": "event_add", "title": "데이트", "start": ["2027-02-14"], "all_day": true}}
+{"id": "S05", "split": "real2", "category": "event", "text": "1월 2일 오후 6시 신년회", "expect": {"type": "event_add", "title": "신년회", "start": ["2027-01-02T18:00"]}}
+{"id": "S06", "split": "real2", "category": "event", "text": "토욜 동창회 일정 추가해", "expect": {"type": "event_add", "title": "동창", "start": ["2026-12-12"], "all_day": true}}
+{"id": "S07", "split": "real2", "category": "event", "text": "19일 저녁 7시반 연말파티", "expect": {"type": "event_add", "title": "파티", "start": ["2026-12-19T19:30"]}}
+{"id": "S08", "split": "real2", "category": "event", "text": "오늘 저녁 8시 헬스 일정", "expect": {"type": "event_add", "title": "헬스", "start": ["2026-12-10T20:00"]}}
+{"id": "S09", "split": "real2", "category": "alarm", "text": "낼 아침 5시반에 깨워줘", "expect": {"type": "alarm_add", "time": ["2026-12-11T05:30"], "repeat": "none"}}
+{"id": "S10", "split": "real2", "category": "alarm", "text": "30분 뒤 알람", "expect": {"type": "alarm_add", "rel_sec": 1800, "repeat": "none"}}
+{"id": "S11", "split": "real2", "category": "alarm", "text": "새벽 4시 알람 맞춰", "expect": {"type": "alarm_add", "time": ["2026-12-11T04:00"], "repeat": "none"}}
+{"id": "S12", "split": "real2", "category": "alarm", "text": "6시에 깨워줘", "expect": {"type": "alarm_add", "time": ["2026-12-11T06:00", "2026-12-10T18:00"], "repeat": "none"}}
+{"id": "S13", "split": "real2", "category": "alarm", "text": "매일 아침 6시 반 알람", "expect": {"type": "alarm_add", "time": ["2026-12-11T06:30"], "repeat": "daily"}}
+{"id": "S14", "split": "real2", "category": "alarm", "text": "오후 5시15분 택배 알람", "expect": {"type": "alarm_add", "time": ["2026-12-10T17:15"], "repeat": "none"}}
+{"id": "S15", "split": "real2", "category": "list", "text": "담주 일욜 뭐 있지", "expect": {"type": "query", "tools": ["list_events"], "must": ["생신"]}}
+{"id": "S16", "split": "real2", "category": "list", "text": "금요일 일정 알려줘", "expect": {"type": "query", "tools": ["list_events"], "must": ["치과"]}}
+{"id": "S17", "split": "real2", "category": "list", "text": "이번주 토요일에 약속 있었나", "expect": {"type": "query", "tools": ["list_events"], "must": ["친구|약속"]}}
+{"id": "S18", "split": "real2", "category": "list", "text": "낼 치과 몇시였지", "expect": {"type": "query", "tools": ["list_events"], "must": ["(?<!\\d)2시|(?<!\\d)2:00|14:00|14시"]}}
+{"id": "S19", "split": "real2", "category": "list", "text": "20일에 뭐 있어", "expect": {"type": "query", "tools": ["list_events"], "must": ["생신"]}}
+{"id": "S20", "split": "real2", "category": "delete", "text": "금욜 치과 취소됐어 일정 지워", "expect": {"type": "event_del", "target": "e2"}}
+{"id": "S21", "split": "real2", "category": "delete", "text": "오늘 회의 없어졌어 일정에서 빼줘", "expect": {"type": "event_del", "target": "e1"}}
+{"id": "S22", "split": "real2", "category": "delete", "text": "토요일 저녁 약속 삭제해줘", "expect": {"type": "event_del", "target": "e3"}}
+{"id": "S23", "split": "real2", "category": "delete", "text": "20일 엄마 생신 일정 지워줘", "expect": {"type": "event_del", "target": "e4"}}
+{"id": "S24", "split": "real2", "category": "delete", "text": "기상 알람 꺼줘", "expect": {"type": "alarm_off", "target": "a1"}}
+{"id": "S25", "split": "real2", "category": "todo", "text": "담주 월욜까지 과제 제출", "expect": {"type": "todo_add", "title": "과제", "due": ["2026-12-14"]}}
+{"id": "S26", "split": "real2", "category": "todo", "text": "1월 3일까지 연말정산 서류 준비", "expect": {"type": "todo_add", "title": "연말정산|서류", "due": ["2027-01-03"]}}
+{"id": "S27", "split": "real2", "category": "ledger", "text": "3일전 택시비 만2천원", "expect": {"type": "expense_add", "amount": 12000, "etype": "expense", "cats": ["교통"], "date": "2026-12-07"}}
+{"id": "S28", "split": "real2", "category": "ledger", "text": "지난주 금요일 영화 15000", "expect": {"type": "expense_add", "amount": 15000, "etype": "expense", "cats": ["문화·여가"], "date": "2026-12-04"}}
+{"id": "S29", "split": "real2", "category": "event", "text": "24일 저녁 약속 7시 크리스마스이브", "expect": {"type": "event_add", "title": "약속|크리스마스|이브", "start": ["2026-12-24T19:00"]}}
+{"id": "S30", "split": "real2", "category": "event", "text": "토요일 2시 결혼식 가야돼", "expect": {"type": "event_add", "title": "결혼", "start": ["2026-12-12T14:00"]}}
