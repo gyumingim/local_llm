@@ -896,3 +896,17 @@ button, .chip, .seg button, .side-foot, .conv { -webkit-user-select: none; user-
   .dock { padding-top: 2px; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
   .disclaimer { display: none; }
 }
+
+/* ── 👎 다음 의견 칸 (선택) — 답 아래 작은 칸, 채팅은 막지 않음 ── */
+.fb-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); max-width: 560px; }
+.fb-note input { flex: 1 1 200px; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 14px; padding: 6px 8px; }
+.fb-note .fb-btns { display: flex; gap: 6px; margin-left: auto; }
+.fb-thanks { margin-top: 6px; font-size: 12.5px; color: var(--faint); }
+@media (pointer: coarse) {
+  .fb-note input { font-size: 16px; min-height: 40px; }
+  .fb-note .btn { min-height: 40px; padding: 8px 16px; }
+}
+@media (max-width: 600px) {
+  .fb-note { max-width: none; }
+  .fb-note .fb-btns { width: 100%; justify-content: flex-end; }
+}

@@ -106,6 +106,35 @@ function Sources({ items }) {
   );
 }
 
+// 👎 때 같이 보낼 작업 기록 — 도구 호출 줄(이름·인자)만 뽑고, 전체 기록은 앞·뒤를 잘라 4KB 안으로
+const clientNow = () => { const d = new Date(); return `${d.toISOString()} (${d.toLocaleString("ko-KR")})`; };
+function traceOf(log = "") {
+  const calls = [];
+  for (const line of log.split("\n")) {
+    const t = line.trim();
+    if (/^(?:[\w.]+\s*=\s*)?[a-z_][\w.]*\(.*\)?$/i.test(t) && !/^(print|if|for|while|return|len|str|int)\(/.test(t)) calls.push(t.slice(0, 150));
+    if (calls.length >= 20) break;
+  }
+  const clean = log.replace(/\n{3,}/g, "\n\n").trim();
+  const trace = clean.length > 4000 ? clean.slice(0, 1200) + "\n…(중략)…\n" + clean.slice(-2700) : clean;
+  return { calls, trace };
+}
+
+// 👎 다음 한 줄 의견 칸 (선택) — 채팅을 막지 않는 작은 칸
+function FeedbackNote({ onDone }) {
+  const [v, setV] = useState("");
+  return (
+    <form className="fb-note" onSubmit={(e) => { e.preventDefault(); onDone(v); }}>
+      <input value={v} onChange={(e) => setV(e.target.value)} placeholder="뭐가 틀렸어요? (선택)" maxLength={1000}
+        enterKeyHint="send" aria-label="뭐가 틀렸어요? (선택)" />
+      <div className="fb-btns">
+        <button type="button" className="btn ghost" onClick={() => onDone("")}>건너뛰기</button>
+        <button type="submit" className="btn" disabled={!v.trim()}>보내기</button>
+      </div>
+    </form>
+  );
+}
+
 export default function App({ account }) {
   const [models, setModels] = useState([]);
   const [model, setModel] = useState(store.get("model", ""));
@@ -288,7 +317,7 @@ export default function App({ account }) {
       await streamPost("/api/agent", {
         model, task: user.text, history: hist, images: user.images || [], files: user.files || [], instructions: ins, knowledge: project?.files || [],
       }, (ev) => {
-        if (ev.t === "run") runIdRef.current = ev.id;
+        if (ev.t === "run") { runIdRef.current = ev.id; patchLast((m) => ({ ...m, runId: ev.id })); }
         else if (ev.t === "step") {
           stepBuf = ""; direct = false;
           patchLast((m) => { const log = m.log + `\n\n── Step ${ev.n} ──\n`; return { ...m, step: ev.n, live: "", think: "", draft: "", action: "", log, logMark: log.length }; });
@@ -379,11 +408,23 @@ export default function App({ account }) {
   }
   const switchTo = (i, k) => { if (!busy) { setMsgs((list) => switchVersion(list, i, k)); setArt(null); } };
 
+  // 답 평가 — 👎 는 나중에 고칠 수 있게 질문·답·작업 기록(도구 호출)·실행 id·시각을 같이 보냄
+  const postFeedback = (body) => fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {});
   function rate(i, v) {
     const m = msgs[i];
     const rating = m.rating === v ? 0 : v;
-    setMsgs((list) => list.map((x, j) => (j === i ? { ...x, rating } : x)));
-    if (rating) fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rating, task: msgs[i - 1]?.text || "", answer: m.text || "", model }) });
+    const fid = rating === -1 ? newId() : null;
+    setMsgs((list) => list.map((x, j) => (j === i ? { ...x, rating, fbAsk: rating === -1, fbId: fid } : x)));
+    if (!rating) return;
+    postFeedback({
+      rating, task: msgs[i - 1]?.text || "", answer: m.text || "", model,
+      ...(rating === -1 ? { fid, run_id: m.runId || "", steps: m.step || 0, ...traceOf(m.log), client_at: clientNow() } : {}),
+    });
+  }
+  function sendFbNote(i, note) {
+    const m = msgs[i];
+    setMsgs((list) => list.map((x, j) => (j === i ? { ...x, fbAsk: false, fbNote: note || "" } : x)));
+    if (note?.trim()) postFeedback({ rating: -1, fid: m.fbId || "", comment: note.trim().slice(0, 1000), task: msgs[i - 1]?.text || "", model, client_at: clientNow() });
   }
 
   function stop() {
@@ -695,13 +736,15 @@ export default function App({ account }) {
                         {!running && m.text && (
                           <>
                             <button className={"icon-btn" + (m.rating === 1 ? " on" : "")} title="좋은 답" onClick={() => rate(i, 1)}>{Icon.up1}</button>
-                            <button className={"icon-btn" + (m.rating === -1 ? " on" : "")} title="아쉬운 답" onClick={() => rate(i, -1)}>{Icon.down1}</button>
+                            <button className={"icon-btn" + (m.rating === -1 ? " on" : "")} title="아쉬운 답" aria-label="아쉬운 답" onClick={() => rate(i, -1)}>{Icon.down1}</button>
                           </>
                         )}
                         <VersionNav m={m} disabled={busy} onSwitch={(k) => switchTo(i, k)} />
                         <span className="meta">{m.ttft ? `첫 글자 ${fmtSec(m.ttft)} · ` : ""}{m.step ? `${m.step}단계 · ` : ""}<Elapsed start={m.start} end={m.end} /></span>
                       </div>
                     )}
+                    {m.fbAsk && <FeedbackNote onDone={(note) => sendFbNote(i, note)} />}
+                    {!m.fbAsk && m.rating === -1 && m.fbNote !== undefined && <div className="fb-thanks">고마워요 — 고칠 때 참고할게요.</div>}
                   </div>
                 );
               })}

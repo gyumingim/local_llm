@@ -200,13 +200,54 @@ class FeedbackReq(BaseModel):
     task: str = ""
     answer: str = ""
     model: str = ""
+    # 👎 때만 채움 (없어도 됨 — 옛 앱과 호환)
+    fid: str = ""        # 한 번의 👎 묶음 id — 나중에 온 의견(comment)이 같은 fid 로 붙음
+    run_id: str = ""
+    steps: int = 0
+    calls: list[str] = []  # 모델이 부른 도구 줄 (이름·인자)
+    trace: str = ""      # 작업 기록 요약 (~4KB)
+    comment: str = ""    # "뭐가 틀렸어요?" 한 줄
+    client_at: str = ""
 
 
 @app.post("/api/feedback")
 def feedback(req: FeedbackReq):
+    d = req.model_dump()
+    d["calls"] = [str(c)[:200] for c in d["calls"][:30]]
+    d["trace"] = d["trace"][:5000]
+    d["comment"] = d["comment"][:1000]
+    d = {k: v for k, v in d.items() if v not in ("", 0, []) or k in ("rating", "task", "answer", "model")}
     with open(FEEDBACK_FILE, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({**req.model_dump(), "at": time.strftime("%Y-%m-%d %H:%M:%S")}, ensure_ascii=False) + "\n")
+        fh.write(json.dumps({**d, "at": time.strftime("%Y-%m-%d %H:%M:%S")}, ensure_ascii=False) + "\n")
     return {"ok": True}
+
+
+@app.get("/api/feedback/recent")
+def feedback_recent(n: int = 50):
+    """최근 👎 만 (새 것 먼저) — 같은 fid 로 나중에 온 의견은 원래 항목에 붙임. 로그인 필요 (require_login 미들웨어)"""
+    rows = []
+    try:
+        with open(FEEDBACK_FILE, encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:
+                    pass
+    except OSError:
+        pass
+    items, by_fid = [], {}
+    for r in rows:
+        if r.get("rating") != -1:
+            continue
+        fid = r.get("fid")
+        if fid and fid in by_fid and r.get("comment"):
+            by_fid[fid]["comment"] = r["comment"]
+            continue
+        items.append(r)
+        if fid:
+            by_fid[fid] = r
+    n = max(1, min(n, 500))
+    return {"items": items[::-1][:n], "total": len(items)}
 
 
 @app.get("/api/memory")
