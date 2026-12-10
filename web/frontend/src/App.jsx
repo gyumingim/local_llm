@@ -141,6 +141,10 @@ function FeedbackNote({ onDone }) {
   );
 }
 
+// 짧은 보여주기 명령: <대상> (좀)? (보여줘|열어줘|띄워줘|켜줘|보여|열어) + 끝 문장부호. 대상은 목적어 전체여야 함 ("내일 일정 보여줘" 는 AI 로)
+const SHOW_TARGET = { 캘린더: "cal", 달력: "cal", 일정: "cal", 할일: "todo", 투두: "todo", 알람: "alarm", 가계부: "ledger", 지출: "ledger", 소비: "ledger", 기억: "memory" };
+const SHOW_CMD = /^(캘린더|달력|일정|할\s?일|투두|알람|가계부|지출|소비|기억)\s*(?:좀\s*)?(?:보여줘|열어줘|띄워줘|켜줘|보여|열어)\s*[.!?~…]*$/;
+
 export default function App({ account }) {
   // 앱을 처음 열 때만 한 번 들어오는 움직임 (App.css .intro) — 끝나면 클래스를 떼서 채팅 전환 때는 다시 안 함
   const [intro, setIntro] = useState(true);
@@ -399,7 +403,19 @@ export default function App({ account }) {
     }
   }
 
+  // 짧은 "보여줘" 명령 (예: "달력 보여줘", "할 일 좀 열어줘") → AI 를 부르지 않고 해당 창을 바로 엶. 첨부가 있으면 그냥 AI 로
+  function showCommand(text) {
+    const m = SHOW_CMD.exec(text);
+    if (!m) return false;
+    const w = m[1].replace(/\s+/g, "");
+    if (w === "기억") setModal("settings"); // 기억 목록은 설정 창 안에 있음
+    else setCal(SHOW_TARGET[w]); // 큰 창 (폰 폭에서는 전체 화면)
+    setSheet(false);
+    if (window.innerWidth <= 900) setSide(false);
+    return true;
+  }
   async function send() {
+    if (!pending.length && !busy && showCommand(input.trim())) { setInput(""); return; }
     const allImg = pending.length && pending.every((p) => p.image);
     const text = input.trim() || (pending.length ? (allImg ? "첨부한 이미지를 보고 설명해줘" : "첨부한 파일을 읽고 내용을 요약해줘") : "");
     if (!text || busy || !model) return;
@@ -802,7 +818,7 @@ export default function App({ account }) {
       {modal?.project && (
         <ProjectModal project={modal.project} onSave={saveProject} onDelete={deleteProject} onClose={() => setModal(null)} />
       )}
-      {cal && <CalendarPanel bump={calBump} tab={cal} onClose={closeCal} />}
+      {cal && <CalendarPanel key={cal} bump={calBump} tab={cal} onClose={closeCal} />}
       <AlarmNotice />
       <AlarmRinger bump={calBump} />
       <NativeAlarms bump={calBump} onOpen={() => setCal("cal")} />
