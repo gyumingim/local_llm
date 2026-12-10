@@ -921,6 +921,34 @@ def _event_delete_redirect(task, now):
     return "ask", "여러 개가 맞아요 — 어느 것을 지울지 알려 주세요:\n\n" + "\n".join("- " + _cal.k_event(e) for e in hit)
 
 
+# '약 먹기 알람 꺼줘' 에 모델이 list_alarms 를 부르던 것 (D25 와 같은 꼴) — 끄라/지우라는 명령 + 알람 말이면 이름으로 찾아 하나일 때만
+_AL_OFF_VERB = re.compile(r"꺼\s*(줘|주|버|놔|둬|라|$)|끄자|끌래")
+_AL_NOUN = re.compile(r"알람|알림")
+
+
+def _alarm_change_redirect(task):
+    """list_alarms 대신 끄거나 지워야 하는 말이면 → ("do", 답) 하나만 바꿨을 때 / ("ask", 답) 여러 개 / None 그대로 보기"""
+    off = bool(_AL_OFF_VERB.search(task))
+    if not ((off or _EV_DEL_VERB.search(task)) and _AL_NOUN.search(task)) or _EV_DEL_ASK.search(task) or _ALL_WORDS.search(task):
+        return None
+    ns = lambda x: re.sub(r"\s+", "", x)
+    hit = [a for a in _cal.list_alarms() if ns(a.get("label") or "") and ns(a["label"]) in ns(task)]
+    if len(hit) > 1:  # '기상' 과 '주말 기상' 처럼 겹치면 가장 긴 이름만 남김
+        top = max(len(ns(a["label"])) for a in hit)
+        hit = [a for a in hit if len(ns(a["label"])) == top]
+    if not hit:
+        return None
+    if len(hit) > 1:  # 같은 이름이 여럿이면 바꾸지 않고 물음
+        return "ask", "여러 개가 맞아요 — 어느 알람인지 알려 주세요:\n\n" + "\n".join("- " + _cal.k_alarm(a) for a in hit)
+    a = hit[0]  # 하나만 바꿈 — '끄다' 는 change_alarm(action=off) 처럼 enabled=False, '지워·삭제·취소' 는 delete
+    if off:
+        _cal.update_alarm(a["id"], enabled=False)
+    else:
+        _cal.delete_alarm(a["id"])
+    emit({"t": "calendar"})
+    return "do", f"알람 1개를 {'껐어요' if off else '지웠어요'}:\n\n- " + _cal.k_alarm({**a, "enabled": True})
+
+
 def _todo_find(which, pool):
     w = re.sub(r"\s+", " ", str(which or "")).strip()
     w = re.sub(r"\s*(할\s*일|하기|은|는|을|를)$", "", w).strip()
@@ -1459,8 +1487,11 @@ def _fast_path(task, ctx):
         if not isinstance(args, dict):
             return None
         try:
+            ared = _alarm_change_redirect(task) if name == "list_alarms" else None
             red = _event_delete_redirect(task, _dtm.now().replace(second=0, microsecond=0)) if name == "list_events" else None
-            if red and red[0] == "ask":
+            if ared:
+                name, args, ans = "change_alarm", {"redirect": ared[0]}, ared[1]  # 하나면 이미 바꿈, 여러 개면 묻기만
+            elif red and red[0] == "ask":
                 name, args, ans = "delete_event", {"ask": True}, red[1]  # 여러 개면 지우지 않고 물음
             else:
                 if red:
