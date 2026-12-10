@@ -9,7 +9,7 @@
 # - /api/events, /api/alarms (GET·POST·PATCH·DELETE), /api/alarms/upcoming?hours=48 : 일정·알람 (data/calendar.json)
 # - /api/todos (GET?status=all|open|done · POST · PATCH · DELETE) : 할 일 (같은 파일)
 # - /api/ledger (GET?month=|start=&end=&type=&category= · POST {text} 또는 값 · PATCH · DELETE), /api/ledger/summary?month=YYYY-MM : 가계부 (data/ledger.json)
-# - /api/auth/* : 구글 로그인 (auth.py — GOOGLE_CLIENT_ID 가 있을 때만 켜짐, 켜지면 다른 /api/* 는 로그인 필요)
+# - /api/auth/* : PIN 로그인 (auth.py — 항상 켜짐, 다른 /api/* 는 로그인 필요. PIN 해시는 data/auth.env)
 # - /api/push/* : 웹 푸시 구독 + 20초마다 알람·일정 알림 보내기 (push.py)
 # 실행: cd web/backend && uvicorn main:app --port 8010
 import base64
@@ -48,7 +48,7 @@ import ledger_store  # noqa: E402  가계부 저장소 (에이전트와 같은 �
 from datetime import datetime  # noqa: E402
 import asyncio  # noqa: E402
 import contextlib  # noqa: E402
-import auth  # noqa: E402  구글 로그인
+import auth  # noqa: E402  PIN 로그인
 import push  # noqa: E402  웹 푸시
 MAX_UPLOAD = 20 * 1024 * 1024
 push.PUBLIC_SUB = auth.PUBLIC_URL

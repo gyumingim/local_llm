@@ -698,6 +698,8 @@ a.side-foot { text-decoration: none; }
 .login-card .mark { width: 52px; height: 52px; }
 .login-btn { width: 100%; margin-top: 18px; padding: 13px; font-size: 15px; }
 .login-card .err { margin: 12px 0 0; }
+.pin-input { width: 100%; margin-top: 14px; padding: 12px; font-size: 22px; letter-spacing: 0.4em; text-align: center; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--bg); color: inherit; }
+.pin-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .side-foot.side-account { margin: 6px 0 0; padding: 10px 18px; border-top: 1px solid var(--border); border-radius: 0; cursor: default; color: var(--text2); }
 .side-foot.side-account:hover { background: transparent; }
 .side-account .acct-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
