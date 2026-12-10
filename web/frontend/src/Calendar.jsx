@@ -102,6 +102,120 @@ export async function testAlert() {
   return r?.warning ? "5초 뒤 알림 (정확한 알람 권한이 꺼져 있어 조금 늦을 수 있어요)" : "5초 뒤 폰 알림이 와요 — 앱을 내려도 됩니다";
 }
 
+// ── 아침 알림 (매일 정해진 시각에 오늘 일정·할 일). 설정은 이 기기 localStorage (폰 알림 방식과 같음)
+const BRIEF_KEY = "phone.briefing";            // {on, time:"HH:MM"}
+const BRIEF_IDS = [11, 12, 13];                // 다음 3번 (오늘/내일/모레) — 동기화 때마다 내용을 새로 채움
+const BRIEF_TEST_ID = 10;                      // "아침 알림 미리보기" (동기화가 지우지 않음)
+const BRIEF_TITLE = "좋은 아침이에요 ☀️";
+export const briefingCfg = () => {
+  const c = store.get(BRIEF_KEY, {}) || {};
+  return { on: c.on !== false, time: /^\d{2}:\d{2}$/.test(c.time || "") ? c.time : "07:30" };
+};
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+
+// 그날(day="YYYY-MM-DD") 아침 알림 글: 짧은 한 줄(body) + 펼친 글(largeBody)
+function briefText(day, events, todos) {
+  const evs = (events || []).filter((e) => (e.start || "").slice(0, 10) === day)
+    .sort((a, b) => (a.all_day ? 0 : 1) - (b.all_day ? 0 : 1) || String(a.start).localeCompare(String(b.start)));
+  const dated = (todos || []).filter((t) => !t.done && t.due && t.due.slice(0, 10) <= day)
+    .sort((a, b) => String(a.due).localeCompare(String(b.due)));
+  const undated = (todos || []).filter((t) => !t.done && !t.due);
+  const tds = [...dated, ...undated];
+  if (!evs.length && !tds.length) {
+    const s = "오늘은 일정도 할 일도 없어요. 좋은 하루 보내세요!";
+    return { body: s, largeBody: s };
+  }
+  const lines = [];
+  if (evs.length) {
+    lines.push(`📅 일정 ${evs.length}개`);
+    evs.slice(0, 4).forEach((e) => lines.push(`· ${e.all_day ? "종일" : (e.start || "").slice(11, 16)} ${e.title}`));
+    if (evs.length > 4) lines.push(`  외 ${evs.length - 4}개`);
+  }
+  if (tds.length) {
+    lines.push(`✅ 할 일 ${tds.length}개`);
+    tds.slice(0, 5).forEach((t) => {
+      const d = t.due ? t.due.slice(0, 10) : "";
+      const tag = !d ? "" : d < day ? " (지남)" : t.due.length > 10 ? ` (${t.due.slice(11, 16)}까지)` : " (오늘)";
+      lines.push(`· ${t.title}${tag}`);
+    });
+    if (tds.length > 5) lines.push(`  외 ${tds.length - 5}개`);
+  }
+  const parts = [];
+  if (evs.length) parts.push(`일정 ${evs.length}개`);
+  if (tds.length) parts.push(`할 일 ${tds.length}개`);
+  const first = evs[0] ? `${evs[0].all_day ? "" : (evs[0].start || "").slice(11, 16) + " "}${evs[0].title}` : tds[0].title;
+  return { body: `${parts.join(" · ")} — ${first}`, largeBody: lines.join("\n") };
+}
+
+// 날짜들의 글을 한 번에 (일정은 기간으로, 할 일은 안 끝난 것만)
+async function briefTexts(days) {
+  const [er, tr] = await Promise.all([
+    fetch(`/api/events?start=${days[0]}&end=${days[days.length - 1]}`),
+    fetch("/api/todos?status=open"),
+  ]);
+  if (!er.ok || !tr.ok) throw new Error(`서버 응답 ${er.ok ? tr.status : er.status}`);
+  const events = (await er.json()).events || [], todos = (await tr.json()).todos || [];
+  return days.map((d) => briefText(d, events, todos));
+}
+
+// 다음 아침 알림 시각들 (오늘 시각이 지났으면 내일부터)
+function briefTimes(n = BRIEF_IDS.length) {
+  const [h, m] = briefingCfg().time.split(":").map(Number);
+  const t = new Date(); t.setHours(h, m, 0, 0);
+  const first = t.getTime() > Date.now() + 2000 ? t : addDays(t, 1);
+  return Array.from({ length: n }, (_, i) => addDays(first, i));
+}
+
+// 설정 창의 "아침 알림 미리보기": 5초 뒤 오늘 내용으로
+export async function briefingPreview() {
+  const mode = alertMode();
+  const [txt] = await briefTexts([ymd(new Date())]);
+  if (!capNative()) {
+    if ("Notification" in window && Notification.permission === "default") await Notification.requestPermission().catch(() => {});
+    setTimeout(() => {
+      buzz(mode);
+      try { if ("Notification" in window && Notification.permission === "granted") new Notification(BRIEF_TITLE, { body: txt.largeBody, silent: mode !== "sv" }); } catch { /* 안드로이드 크롬 */ }
+    }, 5000);
+    return "5초 뒤 이 화면에 아침 알림이 떠요";
+  }
+  const ln = LN();
+  if (!ln) throw new Error("알림 기능을 찾지 못했어요 — 앱을 새로 받아 설치해 주세요.");
+  await ensureChannels(ln);
+  let p = await ln.checkPermissions();
+  if (!permOK(p)) p = await ln.requestPermissions();
+  if (!permOK(p)) throw new Error("폰 알림 권한이 꺼져 있어요. 아래 '알림 권한 → 켜기' 를 눌러 허용해 주세요.");
+  await ln.schedule({ notifications: [{
+    id: BRIEF_TEST_ID, title: BRIEF_TITLE, body: txt.body, largeBody: txt.largeBody,
+    schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true }, channelId: chId("event", mode), extra: { kind: "test" },
+  }] });
+  return "5초 뒤 아침 알림이 와요 — 알림을 아래로 당기면 전체가 보여요";
+}
+
+// 웹(PC) 화면이 열려 있으면 하루 한 번 그 시각에 브라우저 알림 (앱 안에서는 NativeAlarms 가 예약)
+function useWebBriefing() {
+  useEffect(() => {
+    if (capNative()) return undefined;
+    const check = async () => {
+      const c = briefingCfg();
+      if (!c.on || !("Notification" in window) || Notification.permission !== "granted") return;
+      const now = new Date(), day = ymd(now);
+      const [h, m] = c.time.split(":").map(Number);
+      const at = new Date(now); at.setHours(h, m, 0, 0);
+      const late = now - at;
+      if (late < 0 || late > 3 * 3600000 || store.get("brief.webDay", "") === day) return;  // 3시간 넘게 지났으면 건너뜀
+      store.set("brief.webDay", day);
+      try {
+        const [txt] = await briefTexts([day]);
+        buzz();
+        new Notification(BRIEF_TITLE, { body: txt.largeBody, tag: `brief-${day}` });
+      } catch { /* 서버가 꺼져 있으면 오늘은 건너뜀 */ }
+    };
+    check();
+    const id = setInterval(check, 30000);
+    return () => clearInterval(id);
+  }, []);
+}
+
 // 앱 안에서만: 다가오는 알람·일정·할 일 마감을 폰의 로컬 알림(정확한 알람)으로 예약 → 앱을 닫아도·노트북이 꺼져도 울림
 // 앱을 열 때·다시 볼 때·바뀔 때·5분마다 다시 맞춤 (앱을 한 번도 안 연 사이 PC 에서 만든 것은 다음에 열 때 예약됨)
 export function NativeAlarms({ bump, onOpen }) {
@@ -159,9 +273,22 @@ export function NativeAlarms({ bump, onOpen }) {
           channelId: chId(x.kind, mode),
           extra: { kind: x.kind, id: x.id },
         }));
+        // 아침 알림: 다음 3번을 그날 내용으로 (못 가져오면 이미 예약된 것을 그대로 둠)
+        let keepBrief = false;
+        if (briefingCfg().on) {
+          try {
+            const times = briefTimes();
+            const txts = await briefTexts(times.map(ymd));
+            times.forEach((at, i) => list.push({
+              id: BRIEF_IDS[i], title: BRIEF_TITLE, body: txts[i].body, largeBody: txts[i].largeBody,
+              schedule: { at, allowWhileIdle: true }, channelId: chId("event", mode), extra: { kind: "briefing" },
+            }));
+          } catch { keepBrief = true; }
+        }
         const want = new Set(list.map((n) => n.id));
+        const keep = (id) => id === TEST_ID || id === BRIEF_TEST_ID || (keepBrief && BRIEF_IDS.includes(id));
         const pend = (await ln.getPending())?.notifications || [];
-        const stale = pend.filter((n) => Number(n.id) !== TEST_ID && !want.has(Number(n.id))).map((n) => ({ id: Number(n.id) }));
+        const stale = pend.filter((n) => !keep(Number(n.id)) && !want.has(Number(n.id))).map((n) => ({ id: Number(n.id) }));
         if (stale.length) await ln.cancel({ notifications: stale });
         if (list.length) await ln.schedule({ notifications: list });  // 같은 id 는 덮어씀 (방식을 바꾸면 채널도 바뀜)
         setNstat({ at: Date.now(), count: list.length, err: "" });
@@ -230,6 +357,9 @@ export function PhoneAlertSettings() {
   }, []);
   const pick = (m) => { store.set(MODE_KEY, m); setMode(m); setMsg(""); window.__nativeAlarmSync?.(); };
   const test = async () => { setMsg("…"); try { setMsg(await testAlert()); } catch (e) { setMsg(String(e?.message || e)); } refresh(); };
+  const [brief, setBrief] = useState(briefingCfg);
+  const setB = (o) => { const c = { ...brief, ...o }; store.set(BRIEF_KEY, c); setBrief(c); window.__nativeAlarmSync?.(); };
+  const preview = async () => { setMsg("…"); try { setMsg(await briefingPreview()); } catch (e) { setMsg(String(e?.message || e)); } };
   const act = (f) => async () => { try { await f(); } catch (e) { setMsg(String(e?.message || e)); } setTimeout(refresh, 800); };
   const row = (label, ok, btn, f) => (
     <div className="modal-row"><span className="hint">{label}: <b>{ok ? "켜짐" : "꺼짐"}</b></span>{!ok && btn && <button className="btn ghost sm" onClick={act(f)}>{btn}</button>}</div>
@@ -246,7 +376,19 @@ export function PhoneAlertSettings() {
       </div>
       <div className="modal-row">
         <span className="hint">{msg}</span>
-        <button className="btn ghost sm" onClick={test}>알림 시험 (5초 뒤)</button>
+        <span className="row-btns">
+          <button className="btn ghost sm" onClick={test}>알림 시험 (5초 뒤)</button>
+          <button className="btn ghost sm" onClick={preview}>아침 알림 미리보기</button>
+        </span>
+      </div>
+      <h3>아침 알림</h3>
+      <p className="hint">매일 정한 시각에 "좋은 아침이에요 ☀️" 와 함께 오늘 일정·할 일을 알려 드려요. 소리·진동은 위 방식을 따릅니다.</p>
+      <div className="modal-row">
+        <label className="hint" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <input type="checkbox" checked={brief.on} onChange={(e) => setB({ on: e.target.checked })} /> 켜기
+        </label>
+        <input type="time" className="brief-time" value={brief.time} disabled={!brief.on}
+          onChange={(e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) setB({ time: e.target.value }); }} />
       </div>
       {native && st && (
         <>
@@ -302,6 +444,7 @@ const FIRED = "alarm.fired";    // {키: 울린 시각 ms} — 같은 알람을 
 const SNOOZE = "alarm.snooze";  // [{key, label, kind, at}]
 export function AlarmRinger({ bump }) {
   const [ring, setRing] = useState([]);
+  useWebBriefing();
   const timer = useRef(null);
 
   useEffect(() => {

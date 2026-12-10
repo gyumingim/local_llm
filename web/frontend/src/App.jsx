@@ -136,6 +136,9 @@ function FeedbackNote({ onDone }) {
 }
 
 export default function App({ account }) {
+  // 앱을 처음 열 때만 한 번 들어오는 움직임 (App.css .intro) — 끝나면 클래스를 떼서 채팅 전환 때는 다시 안 함
+  const [intro, setIntro] = useState(true);
+  useEffect(() => { const t = setTimeout(() => setIntro(false), 1100); return () => clearTimeout(t); }, []);
   const [models, setModels] = useState([]);
   const [model, setModel] = useState(store.get("model", ""));
   const [convs, setConvs] = useState(() => store.get("convs", [])); // [{id, title, customTitle, pinned, projectId, msgs, updated}]
@@ -568,7 +571,7 @@ export default function App({ account }) {
 
   return (
     <div
-      className={"shell" + (side ? " side-open" : "") + (art ? " art-open" : "") + (rp ? " rp-open" : "") + (sheet ? " rp-sheet" : "")}
+      className={"shell" + (side ? " side-open" : "") + (art ? " art-open" : "") + (rp ? " rp-open" : "") + (sheet ? " rp-sheet" : "") + (intro ? " intro" : "")}
       onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDrag(false); }}
       onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files); }}

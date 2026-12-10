@@ -839,6 +839,9 @@ button, .chip, .seg button, .side-foot, .conv { -webkit-user-select: none; user-
   .new-chat, .side-foot { min-height: 44px; }
   .conv-btns .icon-btn { min-width: 34px; min-height: 34px; justify-content: center; }
   .to-bottom { width: 40px; height: 40px; }
+  /* 폰: 작은 아이콘(15px)을 손가락·눈에 맞게 키움 (PC 는 그대로) */
+  .actions .icon-btn svg, .user-actions .icon-btn svg, .code-bar .icon-btn svg { width: 20px; height: 20px; }
+  .conv-btns .icon-btn svg, .search .icon-btn svg, .modal-head .icon-btn svg, .file-card .icon-btn svg { width: 18px; height: 18px; }
 }
 @media (hover: none) {
   .user-actions { opacity: 1; }
@@ -909,4 +912,28 @@ button, .chip, .seg button, .side-foot, .conv { -webkit-user-select: none; user-
 @media (max-width: 600px) {
   .fb-note { max-width: none; }
   .fb-note .fb-btns { width: 100%; justify-content: flex-end; }
+}
+
+/* 설정 창: 알림 시험·아침 알림 미리보기 버튼 줄, 아침 알림 시각 */
+.row-btns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.brief-time { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; }
+.brief-time:disabled { opacity: .5; }
+
+/* ── 앱 시작 때 한 번: 마스코트가 톡 튀어나오고 → 인사·입력칸·추천이 차례로 (transform·opacity 만, 클릭은 바로 됨) ── */
+@keyframes intro-pop { 0% { opacity: 0; transform: scale(.85); } 60% { opacity: 1; transform: scale(1.04); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes intro-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes intro-dock { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.intro .welcome-mascot { animation: intro-pop .48s cubic-bezier(.2, .8, .2, 1) both; }
+.intro .welcome > h1 { animation: intro-rise .38s cubic-bezier(.2, .8, .2, 1) .16s both; }
+.intro .welcome > .composer-wrap { animation: intro-dock .4s cubic-bezier(.2, .8, .2, 1) .21s both; }
+.intro .welcome .chip { animation: intro-rise .3s cubic-bezier(.2, .8, .2, 1) both; }
+.intro .welcome .chip:nth-child(1) { animation-delay: .24s; }
+.intro .welcome .chip:nth-child(2) { animation-delay: .28s; }
+.intro .welcome .chip:nth-child(3) { animation-delay: .32s; }
+.intro .welcome .chip:nth-child(4) { animation-delay: .36s; }
+.intro .welcome .chip:nth-child(5) { animation-delay: .40s; }
+.intro .dock { animation: intro-dock .4s cubic-bezier(.2, .8, .2, 1) .05s both; }
+@media (prefers-reduced-motion: reduce) {
+  .intro .welcome-mascot, .intro .welcome > h1, .intro .welcome > .composer-wrap, .intro .welcome .chip, .intro .dock { animation: intro-fade .2s ease-out both; }
+  @keyframes intro-fade { from { opacity: 0; } to { opacity: 1; } }
 }
