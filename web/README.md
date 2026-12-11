@@ -19,6 +19,14 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
+### 노트북 배포 (2026-12-11 부터 빌드본으로 서비스)
+- 예약 작업 `local_llm_frontend` → `%USERPROFILE%\start_frontend.cmd` (원본: `web/frontend/deploy/start_frontend.cmd`)
+  → `vite preview` 가 `dist/` 를 127.0.0.1:5173 에서 서비스. `/api`·`/ws` 는 `server.proxy` 를 그대로 물려받아 8010 으로 감 (SSE 그대로 흐름).
+- 캐시: `/assets/*` 1 년 immutable, 나머지(index.html, sw.js 등) no-cache. gzip 압축. `/app/*.apk` 는 `public/app` 에서 바로 내보냄 (APK 만 바꾸면 다시 빌드 불필요).
+- **프론트 코드를 고친 뒤**: 노트북에서 `%USERPROFILE%\rebuild_frontend.cmd` (원본: `web/frontend/deploy/rebuild_frontend.cmd`).
+  `dist_new` 로 빌드 → 성공하면 서버 멈춤 → `dist` 교체(이전 것은 `dist_old`) → 작업 재시작. 빌드가 실패하면 이전 빌드가 계속 서비스됨. 기록: 홈 폴더의 `frontend_rebuild.log`.
+- 되돌리기(개발 서버로): `%USERPROFILE%\llm_tmp\start_frontend.cmd.bak` 를 `%USERPROFILE%\start_frontend.cmd` 로 복사하고 5173 의 node 를 끈 뒤 `schtasks /run /tn local_llm_frontend`.
+
 모델은 커스텀 모델 `qwen3-coder-cline:30b` 만 쓸 수 있다 (바꾸려면 `WEB_MODELS=a,b`).
 
 환경변수: `OLLAMA_HOST` (기본 `http://localhost:11434`), `AGENT_WORKSPACE`, `WEB_TIMEOUT_MIN` (에이전트 강제 종료, 기본 60분).
